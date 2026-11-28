@@ -94,10 +94,11 @@ def save(capsys):
         return datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
 
     def run(*argv):
-        code = save_page.main([str(a) for a in argv], clock=clock)
+        code = save_page.main([str(a) for a in argv], clock=clock, sleep=run.naps.append)
         out, err = capsys.readouterr()
         return code, out, err
 
+    run.naps = []  # each pause save-page asked for, in seconds; never slept
     return run
 
 

@@ -4,6 +4,8 @@ import argparse
 import datetime
 import os
 import sys
+import time
+from urllib.parse import urlsplit
 
 from webtools import fetch_page
 from webtools.htmlpage import choose, read_page
@@ -16,6 +18,7 @@ EXIT_SHORT_TEXT = 10
 EXIT_MISREAD = 11
 SHORT_TEXT = 100  # words: fewer, and the page may build its text with JavaScript
 EXIT_STOPPED = 130
+PAUSE = 1  # seconds, before a page from the host just fetched, in a list
 
 HELP_EPILOG = """\
 what it writes:
@@ -29,7 +32,8 @@ It never writes over a file: any NAME.* in either folder blocks NAME. Nothing is
 half-done. Nothing is sent anywhere but the request for the page.
 
 with --from FILE: one 'URL NAME' to a line (blank lines and # comments skipped); it goes on
-past a failure, says what became of each page, and ends with a tally.
+past a failure, says what became of each page, and ends with a tally. It waits 1 second
+before a page from the same site as the page just fetched, to be polite.
 
 exit codes (one page):
   0   saved
@@ -271,11 +275,19 @@ def would_write(name, into, text_into):
     return f"would write: {page_path} and {text_path} (or {pdf_path}, if it is a PDF)"
 
 
-def save_many(listing, into, text_into, timeout, clock, out, dry_run=False):
+def same_host(previous, url):
+    """Whether url is on the host of the page fetched just before (previous, or None)."""
+    if previous is None:
+        return False
+    return urlsplit(previous).hostname == urlsplit(url).hostname
+
+
+def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, sleep=time.sleep):
     """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
     saved = short = misread = 0
     not_saved = {}
     seen = 0
+    previous = None  # the address fetched just before, for the pause
     for number, line in enumerate(listing.splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -295,6 +307,9 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False):
             saved += 1
             print(f"would fetch: {url} as {name}", file=out)
             continue
+        if same_host(previous, url):
+            sleep(PAUSE)
+        previous = url
         outcome = save_one(url, name, into, text_into, timeout, clock)
         if outcome.saved:
             saved += 1
@@ -325,7 +340,7 @@ def _read_listing(path):
         raise UsageError(f"{path} cannot be read: {problem.strerror}") from None
 
 
-def main(argv=None, clock=None):
+def main(argv=None, clock=None, sleep=None):
     try:
         args = _parser().parse_args(argv)
         if args.url and args.listing:
@@ -357,17 +372,18 @@ def main(argv=None, clock=None):
     except SystemExit as stop:  # --help
         return stop.code
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
+    sleep = sleep or time.sleep
     try:
-        return _run(args, listing if args.listing else None, timeout, clock)
+        return _run(args, listing if args.listing else None, timeout, clock, sleep)
     except KeyboardInterrupt:
         print("save-page: stopped.", file=sys.stderr)
         return EXIT_STOPPED
 
 
-def _run(args, listing, timeout, clock):
+def _run(args, listing, timeout, clock, sleep):
     if listing is not None:
         return save_many(
-            listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run
+            listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run, sleep
         )
     if args.dry_run:
         print(f"would fetch: {args.url}")

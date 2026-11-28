@@ -113,3 +113,38 @@ def test_neither_an_address_nor_a_list_is_a_usage_error(save, folders):
     sources, text = folders
     code, _out, err = save("--into", sources, "--text-into", text)
     assert code == 2 and "--from" in err
+
+
+# Settled 12: in a list, a pause of 1 second before a page from the host just fetched.
+
+
+def test_a_pause_comes_between_pages_from_the_same_host(save, site, folders, tmp_path):
+    sources, text = folders
+    for p in ("a", "b", "c"):
+        site.routes[f"/{p}"] = page(text=LONG)
+    listing = write_list(
+        tmp_path, f"{site.url('/a')} a\nnot a pair\n{site.url('/b')} b\n{site.url('/c')} c\n"
+    )
+    save("--from", listing, "--into", sources, "--text-into", text)
+    assert save.naps == [1, 1]
+
+
+def test_no_pause_before_the_first_page_or_after_a_page_from_another_host(
+    save, site, folders, tmp_path
+):
+    from webtools.save_page import same_host
+
+    assert same_host(None, site.url("/a")) is False
+    assert same_host("https://en.wikipedia.org/a", "https://EN.wikipedia.org/b") is True
+    assert same_host("https://en.wikipedia.org/a", "https://news.example.test/b") is False
+    sources, text = folders
+    site.routes["/a"] = page(text=LONG)
+    save(site.url("/a"), "--name", "a", "--into", sources, "--text-into", text)
+    assert save.naps == []
+
+
+def test_a_dry_run_list_does_not_pause(save, site, folders, tmp_path):
+    sources, text = folders
+    listing = write_list(tmp_path, f"{site.url('/a')} a\n{site.url('/b')} b\n")
+    save("--from", listing, "--into", sources, "--text-into", text, "--dry-run")
+    assert save.naps == []
