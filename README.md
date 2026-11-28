@@ -1,0 +1,254 @@
+# web-tools
+
+Small command-line tools for fetching web pages and reading their text, for anyone who keeps the
+sources they cite or reads what a page says from a script. `fetch-page` fetches one page and says
+plainly what came back: the page, a refusal (a bot check or a sign-in page, even one that arrives
+looking like a page), a missing page, or no answer, and can save the page exactly as it came.
+`page-text` reads a saved HTML file and gives its readable text: the article where the page marks
+one, without menus, adverts and footers, in plain text for people or as typed blocks in JSON for
+programs.
+
+## Requirements
+
+- macOS with the Python 3 that comes with it (`/usr/bin/python3`, 3.9 or later). Nothing else:
+  both commands use Python's standard library only.
+
+## Installation
+
+```sh
+git clone https://github.com/douglassquirrel/web-tools.git
+cd web-tools
+./fetch-page --help
+```
+
+Run the commands from where you cloned them (or by their full path, from any folder). Nothing is
+installed and nothing is copied.
+
+## Quick start
+
+```console
+$ ./fetch-page https://news.example.org/story --save story.html --dry-run
+would fetch: https://news.example.org/story
+would save to: story.html
+```
+
+## Usage
+
+### fetch-page
+
+```
+fetch-page URL [--save FILE] [--json] [--timeout SECONDS] [--dry-run]
+```
+
+Fetches one `http` or `https` address and reports what came back. It follows redirects itself (at
+most 5), sends a plain browser-like request with no cookies, keeps nothing between runs, and sends
+nothing anywhere but the request for the page and its redirects: no archive service, no lookup, no
+telemetry.
+
+| Flag | What it does |
+|---|---|
+| `--save FILE` | Writes the body, exactly as fetched, to `FILE`, which must not exist yet. Only an `ok` page that was not cut short is saved. |
+| `--json` | One JSON object instead of plain lines. |
+| `--timeout SECONDS` | How long to wait for a silent site (default 30). |
+| `--dry-run` | Says what it would fetch and where it would save; makes no request. |
+
+It reads at most 2 MB of a page and 50 MB of a PDF (told by its content type, or by a body
+beginning `%PDF`). A longer body is cut short, reported as `truncated`, and never saved.
+
+**The verdict** is one of:
+
+| Verdict | When |
+|---|---|
+| `ok` | The page came back (2xx), and it is not a refusal. |
+| `broken` | 404 or 410. |
+| `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
+| `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. |
+| `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
+| `could not tell` | Anything else, or more than 5 redirects; `detail` says what. |
+
+A refusal can arrive as a 200. These tests catch the common ones, in this order:
+
+| `refused_by` | The test |
+|---|---|
+| `status` | 401 or 403. |
+| `title` | The title contains "just a moment", "access denied", "attention required", "are you a robot", "verify you are human" or "security check" (any case). |
+| `sign-in address` | The final address's path has a part `login`, `signin`, `sign-in` or `sign_in`, or its host begins `accounts.`, `login.`, `signin.`, `auth.` or `sso.`. |
+| `challenge header` | The answer has the header `cf-mitigated: challenge`. |
+| `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha` or `cf-turnstile`. |
+| `password form` | An HTML page under 50 KB has a password field and no `<article>`. |
+
+**The report**, in plain `name: value` lines (a missing value left empty, `yes`/`no` for true and
+false), or with `--json` as one object with the same names (a missing value `null`):
+
+| Name | What it is |
+|---|---|
+| `verdict`, `refused_by` | As above. |
+| `url`, `final_url` | The address asked for, and the one the redirects ended at. |
+| `status`, `content_type` | The HTTP status and content type of the last answer. |
+| `kind` | `html`, `pdf` or `other`. |
+| `title` | The page's title, for HTML (`<title>`, else `og:title`, else the first `h1`). |
+| `size`, `truncated` | How many bytes were read, and whether the cap cut it short. |
+| `fetched_at` | When, in UTC. |
+| `saved` | The file written, if any. |
+| `detail` | What went wrong, in words, where something did. |
+
+Against an invented page served on this machine:
+
+```console
+$ fetch-page http://127.0.0.1:8765/story.html --save story.html
+verdict: ok
+refused_by: 
+url: http://127.0.0.1:8765/story.html
+final_url: http://127.0.0.1:8765/story.html
+status: 200
+content_type: text/html
+kind: html
+title: Harbour reopens | Example Gazette
+size: 552
+truncated: no
+fetched_at: 2026-11-28T10:36:49Z
+saved: story.html
+detail: 
+
+$ fetch-page http://127.0.0.1:8765/story.html --json
+{"verdict": "ok", "refused_by": null, "url": "http://127.0.0.1:8765/story.html", "final_url": "http://127.0.0.1:8765/story.html", "status": 200, "content_type": "text/html", "kind": "html", "title": "Harbour reopens | Example Gazette", "size": 552, "truncated": false, "fetched_at": "2026-11-28T10:36:49Z", "saved": null, "detail": null}
+
+$ fetch-page http://127.0.0.1:8765/gone.html
+fetch-page: the page is not there (HTTP 404). Check the address.
+verdict: broken
+...
+```
+
+The report goes to standard output and any message to standard error, so a program can read the
+report and the exit code alone.
+
+### page-text
+
+```
+page-text FILE [--json] [--whole] [--url URL]
+```
+
+Reads one HTML file on disk and prints its readable text. It makes no request and writes nothing;
+redirect the output where you want it.
+
+| Flag | What it does |
+|---|---|
+| `--json` | One JSON object: the header fields and `blocks`. |
+| `--whole` | The whole page, even when it marks an article. |
+| `--url URL` | The page's address for the header (else its `<link rel="canonical">`, else `og:url`). |
+
+- **The article** is the first `<article>` with any text, else the first `<main>`, else the first
+  element with `role="main"`. With none, it gives the whole page. The header's `scope` says which:
+  `article` or `whole page`. It does not guess where an unmarked article is.
+- **Left out:** scripts, styles, menus (`nav`), `aside`, forms, buttons, frames, `svg`, anything
+  `hidden` or `aria-hidden`, and the site's `header` and `footer` (but a `header` or `footer`
+  inside the article is kept, for its headline or byline).
+- **Kept,** in the page's order: headings with their level, paragraphs, list items and block
+  quotes. Text loose in a `div` becomes a paragraph of its own.
+- **The character set** comes from a byte-order mark, else the page's `<meta>` tag, else UTF-8.
+  Bytes that cannot be read become `�`, so text always comes out.
+
+The plain output is a header (`url`, `title`, `author`, `scope`), a blank line, then each block as
+a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
+its text. In `--json`, each block has `kind` (`heading`, `paragraph`, `list item`, `quote`),
+`level` (headings only), `text`, `links` (each `text` and `href`) and `in_article`; a missing
+`url`, `title` or `author` is `null`.
+
+```console
+$ page-text story.html
+url: https://gazette.example.org/harbour
+title: Harbour reopens | Example Gazette
+author: Sam Reporter
+scope: article
+
+# Harbour reopens
+
+The harbour reopened on Monday, the council said.
+
+## What changes
+
+- Ferries run hourly
+
+- Parking is free until March
+
+$ page-text story.html --json
+{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true}]}
+```
+
+## Errors and exit codes
+
+Every failure is one plain line on standard error starting with the command's name, and an exit
+code of its own. Neither command ever prints a Python traceback.
+
+### fetch-page
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | ok (and saved, if `--save` was given) | |
+| 2 | Usage error, nothing fetched: not one http(s) address, a `--save` file that exists or whose folder does not, a timeout that is not a positive number | Correct the command. |
+| 3 | refused | Open the page in a browser if you need it. |
+| 4 | broken | Check the address. |
+| 5 | unreachable | Check the address and the connection. |
+| 6 | could not tell | Read `detail`; the status says more. |
+| 7 | later | Try again later. |
+| 8 | ok, but over the cap, so nothing was saved | The page is larger than 2 MB (50 MB for a PDF). |
+| 9 | ok, but saving failed (no room, no permission, or the file appeared while fetching) | Read the message; nothing was left half-written. |
+| 130 | Stopped with Ctrl-C; nothing saved | |
+
+### page-text
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | The text was given | |
+| 2 | Usage error | Correct the command. |
+| 3 | The file is not there, is a folder, or cannot be read | Check the name and its permissions. |
+| 4 | The file is not HTML: it says what it seems to be (a PDF, an image, a zip file, binary data, plain text, empty) | Give it an HTML file. |
+| 130 | Stopped with Ctrl-C | |
+
+## Testing
+
+```sh
+.venv/bin/pytest          # the whole suite, with coverage
+.venv/bin/ruff check .    # lint
+```
+
+The suite (226 tests, about 2 seconds) needs no network: every fetch is from a test server on
+127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
+or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
+the pure functions (the verdict, the address check, the character set, the blocks, the article);
+`tests/tier2/` runs each command, most tests in process and a few as the program itself under
+`/usr/bin/python3`. There are no slow tests.
+
+**Manual check (Tier 3).** Read-only, against `example.com` only, which is reserved for
+documentation, so it leaves no trail of what anyone reads:
+
+From an empty scratch folder, with `WT` set to the folder you cloned into:
+
+```sh
+"$WT/fetch-page" https://example.com/
+"$WT/fetch-page" https://example.com/ --save example.html
+"$WT/page-text" example.html --url https://example.com/
+```
+
+Expect `verdict: ok`, `title: Example Domain`, exit 0 each time, and a saved file the size
+`fetch-page` reported. Done on 28 November 2026 under the Mac's own Python 3.9.6: all three as
+expected, https certificates checked.
+
+## Known limitations and non-goals
+
+- It does not guess where an article is when the page does not mark it: it gives the whole page and
+  says so. A guessing library would be a third-party package, and these tools have none.
+- It does not run JavaScript. A page that builds its text in the browser gives little or nothing.
+- The refusal tests catch common bot checks and sign-in pages, not all. A refusal they miss is
+  reported `ok`; read the title.
+- It does not log in, keep cookies, retry, or use an archive service, on purpose.
+- Links in `page-text` are given as written in the page, not made absolute.
+
+## Notes for users
+
+- 28 November 2026: `fetch-page` and `page-text` first released.
+
+## Contributing
+
+Dev tooling (pytest, pytest-cov, ruff) goes in a `.venv/` here: `python3 -m venv .venv &&
+.venv/bin/pip install -r requirements-dev.txt`. Every change starts with a failing test.
