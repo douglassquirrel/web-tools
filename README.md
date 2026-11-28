@@ -30,6 +30,7 @@ installed and nothing is copied.
 ```console
 $ ./fetch-page https://news.example.org/story --save story.html --dry-run
 would fetch: https://news.example.org/story
+would send User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15
 would save to: story.html
 ```
 
@@ -46,12 +47,18 @@ most 5), sends a plain browser-like request with no cookies, keeps nothing betwe
 nothing anywhere but the request for the page and its redirects: no archive service, no lookup, no
 telemetry.
 
+**Who it says it is.** To most sites it names itself as a browser does, since some refuse anything
+else. Wikimedia's sites (Wikipedia, Wiktionary, Wikidata and their sisters) are the exception. Their
+policy asks automated tools to say who they are and how to reach the maker, and they limit
+anonymous ones. To those it sends `web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)`.
+The choice is made for each request, redirects included, and `--dry-run` says which it would send.
+
 | Flag | What it does |
 |---|---|
 | `--save FILE` | Writes the body, exactly as fetched, to `FILE`, which must not exist yet. Only an `ok` page that was not cut short is saved. |
 | `--json` | One JSON object instead of plain lines. |
 | `--timeout SECONDS` | How long to wait for a silent site (default 30). |
-| `--dry-run` | Says what it would fetch and where it would save; makes no request. |
+| `--dry-run` | Says what it would fetch, the User-Agent it would send, and where it would save; makes no request. |
 
 It reads at most 2 MB of a page and 50 MB of a PDF (told by its content type, or by a body
 beginning `%PDF`). A longer body is cut short, reported as `truncated`, and never saved.
@@ -63,7 +70,7 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 | `ok` | The page came back (2xx), and it is not a refusal. |
 | `broken` | 404 or 410. |
 | `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
-| `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. |
+| `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. A `Retry-After` it sends is given in `detail` ("the site asks to wait 120 seconds"). |
 | `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
 | `could not tell` | Anything else, or more than 5 redirects; `detail` says what. |
 
@@ -72,11 +79,12 @@ A refusal can arrive as a 200. These tests catch the common ones, in this order:
 | `refused_by` | The test |
 |---|---|
 | `status` | 401 or 403. |
-| `title` | The title contains "just a moment", "access denied", "attention required", "are you a robot", "verify you are human" or "security check" (any case). |
+| `title` | The title contains "just a moment", "access denied", "attention required", "are you a robot", "verify you are human", "verify you are a human", "security check", "verification required", "complete this challenge", "checking your browser" or "one more step" (any case). |
 | `sign-in address` | The final address's path has a part `login`, `signin`, `sign-in` or `sign_in`, or its host begins `accounts.`, `login.`, `signin.`, `auth.` or `sso.`. |
 | `challenge header` | The answer has the header `cf-mitigated: challenge`. |
-| `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha` or `cf-turnstile`. |
+| `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, `friendlycaptcha` or `frc-captcha`. |
 | `password form` | An HTML page under 50 KB has a password field and no `<article>`. |
+| `captcha` | An HTML page under 50 KB with no `<article>` mentions "captcha" anywhere in its markup: a captcha service not named above. |
 
 **The report**, in plain `name: value` lines (a missing value left empty, `yes`/`no` for true and
 false), or with `--json` as one object with the same names (a missing value `null`):
@@ -212,7 +220,8 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   `page-text --whole` gives the whole page.
 - **`--from FILE`** saves many pages in one run. The file has one `URL NAME` pair to a line, with
   blank lines and `#` comments skipped. The run goes on past a page it cannot get or a line that is
-  not a pair, says what became of each, and ends with a tally.
+  not a pair, says what became of each, and ends with a tally. It waits 1 second before a page
+  from the same site as the page just fetched, to be polite.
 - **`--dry-run`** says what it would fetch and write, and what it would refuse, and fetches nothing.
 
 Against the same invented page, in a folder with `sources/text/` made:
@@ -309,7 +318,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (308 tests, about 4 seconds) needs no network: every fetch is from a test server on
+The suite (350 tests, about 4 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -326,12 +335,16 @@ From an empty scratch folder, with `WT` set to the folder you cloned into:
 "$WT/fetch-page" https://example.com/ --save example.html
 "$WT/page-text" example.html --url https://example.com/
 mkdir text && "$WT/save-page" https://example.com/ --name example-kept --into . --text-into text
+"$WT/fetch-page" https://en.wikipedia.org/wiki/Example --dry-run
+"$WT/fetch-page" https://en.wikipedia.org/wiki/Example
 ```
 
 Expect `verdict: ok`, `title: Example Domain`, exit 0 for the first three, and a saved file the
-size `fetch-page` reported. The last saves `example-kept.html` and `text/example-kept.html.txt` and
-exits 10, since example.com has only about 25 words. Done on 28 November 2026 under the Mac's own
-Python 3.9.6: all four as expected, https certificates checked.
+size `fetch-page` reported. The fourth saves `example-kept.html` and `text/example-kept.html.txt` and
+exits 10, since example.com has only about 25 words. The last two check the named User-Agent: the
+dry run shows `web-tools-fetch-page/1 (...)`, and the fetch gives `verdict: ok`, `status: 200`,
+`title: Example - Wikipedia`. Done on 28 November 2026 under the Mac's own Python 3.9.6: all as
+expected, https certificates checked. Wikipedia had given the browser-like agent 429.
 
 ## Known limitations and non-goals
 
@@ -354,6 +367,11 @@ Python 3.9.6: all four as expected, https certificates checked.
   page not), apart from 10 for a page short throughout.
 - 28 November 2026: `page-text --json` gives each block a `styles` list: its bold runs and where each
   starts. The plain output is unchanged.
+- 28 November 2026: `fetch-page` catches more bot checks (more title phrases, Friendly Captcha,
+  and a general `captcha` test); a page it used to call `ok` may now be `refused`.
+- 28 November 2026: `fetch-page` names itself to Wikimedia's sites (`web-tools-fetch-page/1 (...)`)
+  and reports `Retry-After`; `--dry-run` shows the User-Agent; `save-page --from` waits 1 second
+  between pages from the same site.
 
 ## Contributing
 
