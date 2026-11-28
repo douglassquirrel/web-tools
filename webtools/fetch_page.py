@@ -144,7 +144,9 @@ exit codes:
   9  ok, but saving failed
 
 It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
-no archive service, no lookup, no telemetry.
+no archive service, no lookup, no telemetry. It names itself as a browser does, except to
+Wikimedia's sites (Wikipedia and its sisters), whose policy asks tools to say who they are:
+there it sends "web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)".
 """
 
 
@@ -212,14 +214,17 @@ def main(argv=None, clock=None):
     except SystemExit as stop:  # --help
         return stop.code
     if args.dry_run:
+        agent = user_agent_for(args.url)
         if args.json:
-            print(
-                json.dumps(
-                    {"would_fetch": args.url, "would_save_to": args.save}, ensure_ascii=False
-                )
-            )
+            would = {
+                "would_fetch": args.url,
+                "would_send_user_agent": agent,
+                "would_save_to": args.save,
+            }
+            print(json.dumps(would, ensure_ascii=False))
         else:
             print(f"would fetch: {args.url}")
+            print(f"would send User-Agent: {agent}")
             print(f"would save to: {args.save}" if args.save else "would save: nothing (no --save)")
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
@@ -271,8 +276,33 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 )
+# Wikimedia's policy asks automated clients to name themselves and say how to reach their maker,
+# and limits generic agents; other sites may refuse anything that does not look like a browser.
+NAMED_AGENT = "web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)"
+WIKIMEDIA = (
+    "wikipedia.org",
+    "wikimedia.org",
+    "wiktionary.org",
+    "wikidata.org",
+    "wikiquote.org",
+    "wikibooks.org",
+    "wikisource.org",
+    "wikinews.org",
+    "wikiversity.org",
+    "wikivoyage.org",
+    "mediawiki.org",
+)
+
+
+def user_agent_for(url):
+    """The named agent for Wikimedia's sites and their subdomains, the browser-like one elsewhere."""
+    host = (urlsplit(url).hostname or "").lower()
+    if any(host == site or host.endswith("." + site) for site in WIKIMEDIA):
+        return NAMED_AGENT
+    return USER_AGENT
+
+
 REQUEST_HEADERS = {
-    "User-Agent": USER_AGENT,
     "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8",
     "Accept-Language": "en",
     "Accept-Encoding": "identity",
@@ -333,7 +363,8 @@ def _get_once(url, timeout):
     if parts.query:
         target += "?" + quote(parts.query, safe=QUERY_SAFE)
     try:
-        connection.request("GET", target, headers=REQUEST_HEADERS)
+        sent = dict(REQUEST_HEADERS, **{"User-Agent": user_agent_for(url)})
+        connection.request("GET", target, headers=sent)
         response = connection.getresponse()
         headers = {name.lower(): value for name, value in response.getheaders()}
         first = response.read(SNIFF)
@@ -392,6 +423,10 @@ def fetch(url, timeout, clock):
         size=len(body),
         truncated=truncated,
     )
+    wait = headers.get("retry-after", "").strip()
+    if verdict == "later" and wait:
+        unit = f"{wait} seconds" if wait.isdigit() else f"until {wait}"
+        result["detail"] = f"the site asks to wait {unit}"
     return result, body
 
 
@@ -412,7 +447,8 @@ def _warning(result):
     if verdict == "broken":
         return f"the page is not there (HTTP {status}). Check the address."
     if verdict == "later":
-        return f"the site asked to be tried later (HTTP {status}). Try again later."
+        wait = f": {detail}" if detail else ""
+        return f"the site asked to be tried later (HTTP {status}){wait}. Try again later."
     if verdict == "unreachable":
         return f"{detail}. Check the address and the connection."
     if verdict == "could not tell":

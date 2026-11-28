@@ -175,7 +175,9 @@ def test_a_small_page_mentioning_captcha_anywhere_is_refused_by_the_general_test
 
 
 def test_a_captcha_on_an_article_page_is_not_a_refusal():
-    body = b"<html><body><article><p>The story.</p></article><div class='captcha'></div></body></html>"
+    body = (
+        b"<html><body><article><p>The story.</p></article><div class='captcha'></div></body></html>"
+    )
     assert verdict(200, body=body, title="A story") == ("ok", None)
 
 

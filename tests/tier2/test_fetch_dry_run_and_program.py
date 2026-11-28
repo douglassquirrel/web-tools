@@ -17,7 +17,11 @@ def test_dry_run_says_what_it_would_fetch_and_save_and_makes_no_request(fetch, s
     target = tmp_path / "page.html"
     code, out, _err = fetch(site.url("/p"), "--save", str(target), "--dry-run")
     assert code == 0
-    assert out.splitlines() == [f"would fetch: {site.url('/p')}", f"would save to: {target}"]
+    assert out.splitlines() == [
+        f"would fetch: {site.url('/p')}",
+        f"would send User-Agent: {fetch_page.USER_AGENT}",
+        f"would save to: {target}",
+    ]
     assert site.requests == []
     assert not target.exists()
 
@@ -25,7 +29,11 @@ def test_dry_run_says_what_it_would_fetch_and_save_and_makes_no_request(fetch, s
 def test_dry_run_without_save_says_nothing_would_be_saved(fetch, site):
     code, out, _ = fetch(site.url("/p"), "--dry-run", "--json")
     assert code == 0
-    assert json.loads(out) == {"would_fetch": site.url("/p"), "would_save_to": None}
+    assert json.loads(out) == {
+        "would_fetch": site.url("/p"),
+        "would_send_user_agent": fetch_page.USER_AGENT,
+        "would_save_to": None,
+    }
     assert site.requests == []
 
 
