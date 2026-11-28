@@ -31,7 +31,9 @@ def test_if_the_page_cannot_be_written_nothing_is_written(save, site, folders):
     site.routes["/p"] = page(text=LONG)
     os.chmod(sources, 0o500)
     try:
-        code, _out, err = save(site.url("/p"), "--name", "p", "--into", sources, "--text-into", text)
+        code, _out, err = save(
+            site.url("/p"), "--name", "p", "--into", sources, "--text-into", text
+        )
     finally:
         os.chmod(sources, 0o700)
     assert code == 9

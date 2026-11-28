@@ -14,6 +14,36 @@ EXIT_CANNOT_TELL = 6
 EXIT_WRITE_FAILED = 9
 EXIT_SHORT_TEXT = 10
 SHORT_TEXT = 100  # words: fewer, and the page may build its text with JavaScript
+EXIT_STOPPED = 130
+
+HELP_EPILOG = """\
+what it writes:
+  an HTML page  DIR/NAME.html, exactly as fetched, and TEXTDIR/NAME.html.txt: a header (url,
+                final_url, fetched_at, title, status, scope, author, words), a blank line, then
+                the text as page-text gives it (the article where the page marks one)
+  a PDF         DIR/NAME.pdf; its text is left to sources-to-text
+  anything else nothing, in either folder
+
+It never writes over a file: any NAME.* in either folder blocks NAME. Nothing is left
+half-done. Nothing is sent anywhere but the request for the page.
+
+with --from FILE: one 'URL NAME' to a line (blank lines and # comments skipped); it goes on
+past a failure, says what became of each page, and ends with a tally.
+
+exit codes (one page):
+  0   saved
+  2   usage error, nothing fetched (a name that is taken or not a plain file name, a folder
+      that does not exist, not one http or https address)
+  3   refused      4  broken      5  unreachable      6  could not tell, or neither a page nor
+  7   later                                               a PDF
+  8   over the cap, so nothing was saved
+  9   could not write; nothing was left
+  10  saved, but under 100 words of text: the page may build its text with JavaScript
+exit codes (--from):
+  0   every page saved
+  1   some page not saved, or a line that is not 'URL NAME'
+  2   usage error
+"""
 
 
 class UsageError(Exception):
@@ -29,15 +59,31 @@ def _parser():
     parser = _Parser(
         prog="save-page",
         description="Keep a web page as a source, with its text beside it.",
+        usage=(
+            "save-page URL --name NAME --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]\n"
+            "       save-page --from FILE --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]"
+        ),
+        epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("url", metavar="URL", help="one http or https address")
+    parser.add_argument("url", metavar="URL", nargs="?", help="one http or https address")
     parser.add_argument("--name", metavar="NAME", help="the name to keep it under (NAME.html)")
+    parser.add_argument(
+        "--from",
+        dest="listing",
+        metavar="FILE",
+        help="many pages: one 'URL NAME' to a line (blank lines and # comments skipped)",
+    )
     parser.add_argument("--into", metavar="DIR", required=True, help="the folder for the page")
     parser.add_argument(
         "--text-into", metavar="DIR", required=True, help="the folder for its text (NAME.html.txt)"
     )
     parser.add_argument("--timeout", metavar="SECONDS", default="30", help="as for fetch-page")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="say what would be fetched and written; fetch nothing",
+    )
     return parser
 
 
@@ -160,37 +206,157 @@ def check_folder(path):
         raise UsageError(f"{path} is not a folder: make it first, or name another")
 
 
-def check_name(name, into, text_into):
-    """UsageError unless NAME is a plain file name that no NAME.* in either folder already has."""
+def check_name_form(name):
+    """UsageError unless NAME is a plain file name."""
     if not name.strip() or "/" in name or os.sep in name or name.startswith("."):
         raise UsageError(
             f"{name!r} must be a plain file name: not empty, no '/', not starting with '.'"
         )
+
+
+def name_taken(name, into, text_into):
+    """Why NAME cannot be used (an existing NAME.* in either folder), or None."""
     for folder in (into, text_into):
         for existing in sorted(os.listdir(folder)):
             if existing.startswith(name + "."):
-                raise UsageError(
+                return (
                     f"{os.path.join(folder, existing)} already exists: save-page never writes "
                     "over a source; choose another name"
                 )
+    return None
+
+
+NOT_SAVED_AS = {
+    3: "refused",
+    4: "broken",
+    5: "unreachable",
+    6: "could not tell",
+    7: "later",
+    8: "over the cap",
+    9: "write failed",
+}
+
+
+def _parse_line(line):
+    """(URL, NAME) from one line of a list; UsageError saying why not."""
+    parts = line.split()
+    if len(parts) != 2:
+        raise UsageError(f"expected an address and a name, got {line.strip()!r}")
+    url, name = parts
+    fetch_page.check_address(url)
+    check_name_form(name)
+    return url, name
+
+
+def would_write(name, into, text_into):
+    page_path = os.path.join(into, name + ".html")
+    text_path = os.path.join(text_into, name + ".html.txt")
+    pdf_path = os.path.join(into, name + ".pdf")
+    return f"would write: {page_path} and {text_path} (or {pdf_path}, if it is a PDF)"
+
+
+def save_many(listing, into, text_into, timeout, clock, out, dry_run=False):
+    """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
+    saved = short = 0
+    not_saved = {}
+    seen = 0
+    for number, line in enumerate(listing.splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        seen += 1
+        try:
+            url, name = _parse_line(line)
+        except (UsageError, fetch_page.UsageError) as problem:
+            print(f"line {number}: not saved: {problem}", file=out)
+            not_saved["bad line"] = not_saved.get("bad line", 0) + 1
+            continue
+        taken = name_taken(name, into, text_into)
+        if taken:
+            print(f"not saved {name}: {taken}", file=out)
+            not_saved["name taken"] = not_saved.get("name taken", 0) + 1
+            continue
+        if dry_run:
+            saved += 1
+            print(f"would fetch: {url} as {name}", file=out)
+            continue
+        outcome = save_one(url, name, into, text_into, timeout, clock)
+        if outcome.saved:
+            saved += 1
+            if outcome.warning:
+                short += 1
+                print(f"{outcome.line}; short text: check it in a browser", file=out)
+            else:
+                print(outcome.line, file=out)
+        else:
+            print(outcome.line, file=out)
+            why = NOT_SAVED_AS[outcome.code]
+            not_saved[why] = not_saved.get(why, 0) + 1
+    tally = f"{'would fetch' if dry_run else 'saved'} {saved} of {seen}"
+    if short:
+        tally += f" ({short} with short text)"
+    if not_saved:
+        counts = ", ".join(f"{why} {n}" for why, n in sorted(not_saved.items()))
+        tally += f"; not saved {sum(not_saved.values())}: {counts}"
+    print(tally, file=out)
+    return 1 if not_saved else 0
+
+
+def _read_listing(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError as problem:
+        raise UsageError(f"{path} cannot be read: {problem.strerror}") from None
 
 
 def main(argv=None, clock=None):
     try:
         args = _parser().parse_args(argv)
-        if args.name is None:
-            raise UsageError("give --name NAME, the name to keep the page under")
-        fetch_page.check_address(args.url)
+        if args.url and args.listing:
+            raise UsageError("give an address or --from FILE, not both")
+        if not args.url and not args.listing:
+            raise UsageError(
+                "give an address and --name, or --from FILE with one 'URL NAME' a line"
+            )
         timeout = fetch_page.check_timeout(args.timeout)
         check_folder(args.into)
         check_folder(args.text_into)
-        check_name(args.name, args.into, args.text_into)
+        if args.listing:
+            if args.name is not None:
+                raise UsageError(
+                    "--name goes with one address; with --from, each line names its page"
+                )
+            listing = _read_listing(args.listing)
+        else:
+            if args.name is None:
+                raise UsageError("give --name NAME, the name to keep the page under")
+            fetch_page.check_address(args.url)
+            check_name_form(args.name)
+            taken = name_taken(args.name, args.into, args.text_into)
+            if taken:
+                raise UsageError(taken)
     except (UsageError, fetch_page.UsageError) as problem:
         print(f"save-page: {problem}", file=sys.stderr)
         return EXIT_USAGE
     except SystemExit as stop:  # --help
         return stop.code
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
+    try:
+        return _run(args, listing if args.listing else None, timeout, clock)
+    except KeyboardInterrupt:
+        print("save-page: stopped.", file=sys.stderr)
+        return EXIT_STOPPED
+
+
+def _run(args, listing, timeout, clock):
+    if listing is not None:
+        return save_many(
+            listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run
+        )
+    if args.dry_run:
+        print(f"would fetch: {args.url}")
+        print(would_write(args.name, args.into, args.text_into))
+        return 0
     outcome = save_one(args.url, args.name, args.into, args.text_into, timeout, clock)
     if outcome.saved:
         print(outcome.line)

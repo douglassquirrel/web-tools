@@ -15,7 +15,9 @@ ARTICLE = (
 def test_an_article_page_is_saved_as_served_with_its_text_beside_it(save, site, folders):
     sources, text = folders
     site.routes["/story"] = Answer(200, ARTICLE)
-    code, out, err = save(site.url("/story"), "--name", "harbour", "--into", sources, "--text-into", text)
+    code, out, err = save(
+        site.url("/story"), "--name", "harbour", "--into", sources, "--text-into", text
+    )
     assert (code, err) == (0, "")
     assert (sources / "harbour.html").read_bytes() == ARTICLE
     assert (text / "harbour.html.txt").read_text(encoding="utf-8") == (
@@ -35,7 +37,11 @@ def test_an_article_page_is_saved_as_served_with_its_text_beside_it(save, site, 
     assert out == (
         f"saved {sources / 'harbour.html'} and {text / 'harbour.html.txt'} (article, 122 words)\n"
     )
-    assert sorted(p.name for p in sources.rglob("*")) == ["harbour.html", "harbour.html.txt", "text"]
+    assert sorted(p.name for p in sources.rglob("*")) == [
+        "harbour.html",
+        "harbour.html.txt",
+        "text",
+    ]
 
 
 def test_a_page_with_no_article_mark_is_kept_as_the_whole_page(save, site, folders):

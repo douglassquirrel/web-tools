@@ -47,7 +47,9 @@ def test_an_ok_answer_that_is_neither_html_nor_pdf_is_not_saved(save, site, fold
         (page(status=500), 6, "could not tell (HTTP 500)"),
     ],
 )
-def test_anything_but_ok_saves_nothing_and_says_what_came_back(save, site, folders, answer, code, words):
+def test_anything_but_ok_saves_nothing_and_says_what_came_back(
+    save, site, folders, answer, code, words
+):
     sources, _ = folders
     site.routes["/p"] = answer
     got, out, err = run_one(save, site, folders, "/p")

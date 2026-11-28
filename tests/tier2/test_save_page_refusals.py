@@ -54,7 +54,7 @@ def test_a_name_that_is_not_a_plain_file_name_is_refused(save, site, folders, na
 def test_a_name_with_spaces_quotes_and_accents_is_used_as_given(save, site, folders):
     sources, text = folders
     site.routes["/p"] = page(text="words " * 150)
-    name = "Café \"it's\" $HOME"
+    name = 'Café "it\'s" $HOME'
     code, _out, _err = save(site.url("/p"), "--name", name, "--into", sources, "--text-into", text)
     assert code == 0
     assert (sources / f"{name}.html").exists() and (text / f"{name}.html.txt").exists()
@@ -73,7 +73,9 @@ def test_a_folder_that_does_not_exist_is_refused(save, site, folders, missing):
 
 def test_an_address_that_is_not_http_is_refused(save, folders):
     sources, text = folders
-    code, _out, err = save("ftp://f.example.test/a", "--name", "p", "--into", sources, "--text-into", text)
+    code, _out, err = save(
+        "ftp://f.example.test/a", "--name", "p", "--into", sources, "--text-into", text
+    )
     assert code == 2 and "only http and https" in err
 
 
