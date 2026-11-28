@@ -1,0 +1,339 @@
+"""fetch-page: fetch one web page safely and say what came back."""
+
+import argparse
+import datetime
+import http.client
+import json
+import math
+import os
+import re
+import ssl
+import sys
+from urllib.parse import quote, urljoin, urlsplit
+
+from webtools.htmlpage import kind_of, read_page
+
+EXIT_USAGE = 2
+
+# A refusal that arrives looking like a page: each test has a name, reported as refused_by.
+BOT_TITLES = (
+    "just a moment",
+    "access denied",
+    "attention required",
+    "are you a robot",
+    "verify you are human",
+    "security check",
+)
+SIGN_IN_PATH_PARTS = {"login", "signin", "sign-in", "sign_in"}
+SIGN_IN_HOST_STARTS = ("accounts.", "login.", "signin.", "auth.", "sso.")
+CHALLENGE_MARKERS = (b"challenge-platform", b"cf-chl-", b"g-recaptcha", b"h-captcha", b"cf-turnstile")
+SMALL_PAGE = 50 * 1024
+PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
+ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
+
+
+def is_sign_in_address(url):
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host.startswith(SIGN_IN_HOST_STARTS):
+        return True
+    return any(part.lower() in SIGN_IN_PATH_PARTS for part in parts.path.split("/"))
+
+
+def refusal_test(headers, final_url, kind, body, title):
+    """The name of the first refusal test this answer fails, or None."""
+    lowered = (title or "").lower().replace("…", "...")
+    if any(phrase in lowered for phrase in BOT_TITLES):
+        return "title"
+    if is_sign_in_address(final_url):
+        return "sign-in address"
+    if headers.get("cf-mitigated", "").strip().lower() == "challenge":
+        return "challenge header"
+    if kind == "html" and len(body) < SMALL_PAGE:
+        lowered_body = body.lower()
+        if any(marker in lowered_body for marker in CHALLENGE_MARKERS):
+            return "challenge markup"
+        if PASSWORD_FIELD.search(body) and not ARTICLE_TAG.search(body):
+            return "password form"
+    return None
+
+
+def classify(status, headers, final_url, kind, body, title):
+    """The verdict for one answer, and the name of the refusal test that fired (or None)."""
+    if status in (401, 403):
+        return ("refused", "status")
+    if status in (404, 410):
+        return ("broken", None)
+    if status == 429:
+        return ("later", None)
+    test = refusal_test(headers, final_url, kind, body, title)
+    if test:
+        return ("refused", test)
+    if status == 503:
+        return ("later", None)
+    if 200 <= status < 300:
+        return ("ok", None)
+    return ("could not tell", None)
+
+
+class UsageError(Exception):
+    """A mistake in the arguments: exit 2, nothing fetched."""
+
+
+def check_address(address):
+    """The address, unchanged, if it is one http(s) address; otherwise UsageError saying why."""
+    if not address.strip():
+        raise UsageError("no address was given: give one http or https address")
+    if any(ch.isspace() or ord(ch) < 32 for ch in address):
+        raise UsageError(
+            f"{address!r} is not one address (it has a space or a line break): give one address"
+        )
+    parts = urlsplit(address)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise UsageError(
+            f"{address!r} cannot be fetched: only http and https addresses are, "
+            "written in full (https://...)"
+        )
+    if not parts.hostname:
+        raise UsageError(f"{address!r} has no host: give an address like https://example.org/page")
+    try:
+        parts.port
+    except ValueError:
+        raise UsageError(f"{address!r} has a port that is not a number") from None
+    return address
+
+
+HELP_EPILOG = """\
+verdicts:
+  ok              the page came back (2xx, and not a refusal)
+  broken          404 or 410: the page is not there
+  refused         401 or 403, or a bot check or sign-in page (refused_by names the test)
+  later           429, or 503 with no sign of a bot check: the site may answer later
+  unreachable     no answer: a name that does not resolve, a refused connection, a timeout
+  could not tell  anything else, or too many redirects (the status says more)
+
+exit codes:
+  0  ok (and saved, if --save was given)
+  2  usage error: nothing was fetched
+  3  refused
+  4  broken
+  5  unreachable
+  6  could not tell
+  7  later
+  8  ok, but the body was over the cap, so nothing was saved
+  9  ok, but saving failed
+
+It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
+no archive service, no lookup, no telemetry.
+"""
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise UsageError(f"{message}\n{self.format_usage().rstrip()}")
+
+
+def _parser():
+    parser = _Parser(
+        prog="fetch-page",
+        description="Fetch one web page safely and say what came back.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("url", metavar="URL", help="one http or https address")
+    parser.add_argument(
+        "--save", metavar="FILE", help="write the body, exactly as fetched, to FILE (a new file)"
+    )
+    parser.add_argument("--json", action="store_true", help="print one JSON object")
+    parser.add_argument(
+        "--timeout",
+        metavar="SECONDS",
+        default="30",
+        help="give up on a silent site after this long (default 30)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="say what would be fetched and saved; fetch nothing"
+    )
+    return parser
+
+
+def _check_timeout(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = None
+    if value is None or not math.isfinite(value) or value <= 0:
+        raise UsageError(f"the timeout must be a positive number of seconds, not {text!r}")
+    return value
+
+
+def _check_save(path):
+    if path is None:
+        return None
+    if os.path.lexists(path):
+        raise UsageError(f"{path} already exists: fetch-page never writes over a file; name a new one")
+    folder = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(folder):
+        raise UsageError(f"the folder for {path} does not exist: make it first, or name another")
+    return path
+
+
+def main(argv=None, clock=None):
+    try:
+        args = _parser().parse_args(argv)
+        check_address(args.url)
+        _check_timeout(args.timeout)
+        _check_save(args.save)
+    except UsageError as problem:
+        print(f"fetch-page: {problem}", file=sys.stderr)
+        return EXIT_USAGE
+    except SystemExit as stop:  # --help
+        return stop.code
+    clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
+    result = fetch(args.url, _check_timeout(args.timeout), clock)
+    _report(result, args.json)
+    warning = _warning(result)
+    if warning:
+        print(f"fetch-page: {warning}", file=sys.stderr)
+    return EXIT_FOR[result["verdict"]]
+
+
+EXIT_FOR = {"ok": 0, "refused": 3, "broken": 4, "unreachable": 5, "could not tell": 6, "later": 7}
+FIELDS = (
+    "verdict",
+    "refused_by",
+    "url",
+    "final_url",
+    "status",
+    "content_type",
+    "kind",
+    "title",
+    "size",
+    "truncated",
+    "fetched_at",
+    "saved",
+    "detail",
+)
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+)
+REQUEST_HEADERS = {
+    "User-Agent": USER_AGENT,
+    "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en",
+    "Accept-Encoding": "identity",
+    "Connection": "close",
+}
+MAX_REDIRECTS = 5
+REDIRECTS = (301, 302, 303, 307, 308)
+PATH_SAFE = "/%;:@&=+$,!~*'()-._"
+QUERY_SAFE = PATH_SAFE + "?"
+PAGE_CAP = 2 * 1024 * 1024
+PDF_CAP = 50 * 1024 * 1024
+SNIFF = 1024
+
+
+def _get(url, timeout):
+    """One GET, no redirects followed: (status, headers, body, truncated)."""
+    parts = urlsplit(url)
+    if parts.scheme.lower() == "https":
+        connection = http.client.HTTPSConnection(
+            parts.hostname, parts.port, timeout=timeout, context=ssl.create_default_context()
+        )
+    else:
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
+    target = quote(parts.path or "/", safe=PATH_SAFE)
+    if parts.query:
+        target += "?" + quote(parts.query, safe=QUERY_SAFE)
+    try:
+        connection.request("GET", target, headers=REQUEST_HEADERS)
+        response = connection.getresponse()
+        headers = {name.lower(): value for name, value in response.getheaders()}
+        first = response.read(SNIFF)
+        kind = kind_of(headers.get("content-type", ""), first)
+        cap = PDF_CAP if kind == "pdf" else PAGE_CAP
+        rest = response.read(max(cap + 1 - len(first), 0))
+        body = first + rest
+        truncated = len(body) > cap
+        return response.status, headers, body[:cap], truncated
+    finally:
+        connection.close()
+
+
+def fetch(url, timeout, clock):
+    """Fetch one address and return the facts about it (a dict of FIELDS)."""
+    result = dict.fromkeys(FIELDS)
+    result.update(url=url, final_url=url, truncated=False)
+    result["fetched_at"] = clock().strftime("%Y-%m-%dT%H:%M:%SZ")
+    current = url
+    for hop in range(MAX_REDIRECTS + 1):
+        status, headers, body, truncated = _get(current, timeout)
+        result.update(final_url=current, status=status)
+        if status not in REDIRECTS:
+            break
+        location = headers.get("location", "").strip()
+        if not location:
+            return _cannot_tell(result, f"a {status} redirect with no address to go to")
+        if hop == MAX_REDIRECTS:
+            return _cannot_tell(result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}")
+        following = urljoin(current, location)
+        if urlsplit(following).scheme.lower() not in ("http", "https"):
+            return _cannot_tell(result, f"a redirect to {following}, which is not http or https")
+        current = following
+    content_type = headers.get("content-type", "")
+    kind = kind_of(content_type, body[:SNIFF])
+    title = read_page(body, content_type).title if kind == "html" else None
+    verdict, refused_by = classify(status, headers, current, kind, body, title)
+    result.update(
+        verdict=verdict,
+        refused_by=refused_by,
+        status=status,
+        content_type=content_type or None,
+        kind=kind,
+        title=title,
+        size=len(body),
+        truncated=truncated,
+    )
+    return result
+
+
+def _cannot_tell(result, detail):
+    result.update(verdict="could not tell", detail=detail)
+    return result
+
+
+def _warning(result):
+    """The plain message on stderr for anything but ok, or None."""
+    verdict, status, detail = result["verdict"], result["status"], result["detail"]
+    if verdict == "refused":
+        why = f"HTTP {status}" if result["refused_by"] == "status" else result["refused_by"]
+        return (
+            f"the site refused ({why}): it gave a bot check or sign-in page, not the page. "
+            "Nothing was saved; open it in a browser if you need it."
+        )
+    if verdict == "broken":
+        return f"the page is not there (HTTP {status}). Check the address."
+    if verdict == "later":
+        return f"the site asked to be tried later (HTTP {status}). Nothing was saved; try again later."
+    if verdict == "unreachable":
+        return f"{detail}. Check the address and the connection."
+    if verdict == "could not tell":
+        return f"could not tell what came back: {detail or f'HTTP {status}'}."
+    return None
+
+
+def _shown(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value)
+
+
+def _report(result, as_json):
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        for field in FIELDS:
+            print(f"{field}: {_shown(result[field])}")

@@ -1,0 +1,128 @@
+"""fetch-page: the verdict for one answer (PLAN.md, "fetch-page")."""
+
+import pytest
+
+from webtools.fetch_page import classify
+
+PLAIN = "https://news.example.test/story"
+
+
+def verdict(status, headers=None, final_url=PLAIN, kind="html", body=b"", title=""):
+    return classify(status, headers or {}, final_url, kind, body, title)
+
+
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        (200, ("ok", None)),
+        (204, ("ok", None)),
+        (404, ("broken", None)),
+        (410, ("broken", None)),
+        (401, ("refused", "status")),
+        (403, ("refused", "status")),
+        (429, ("later", None)),
+        (503, ("later", None)),
+        (500, ("could not tell", None)),
+        (418, ("could not tell", None)),
+        (304, ("could not tell", None)),
+    ],
+)
+def test_the_status_alone_gives_the_verdict_for_a_plain_page(status, expected):
+    assert verdict(status) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Just a moment...",
+        "Just a moment…",
+        "ACCESS DENIED",
+        "Attention Required! | Example",
+        "Are you a robot?",
+        "Please verify you are human",
+        "Security check",
+    ],
+)
+def test_a_200_whose_title_shows_a_bot_check_is_refused(title):
+    assert verdict(200, title=title) == ("refused", "title")
+
+
+def test_an_ordinary_title_is_not_a_refusal():
+    assert verdict(200, title="A moment in history: access to the archive") == ("ok", None)
+
+
+@pytest.mark.parametrize(
+    "final_url",
+    [
+        "https://site.example.test/login",
+        "https://site.example.test/account/login?next=/story",
+        "https://site.example.test/signin",
+        "https://site.example.test/users/sign-in",
+        "https://site.example.test/sign_in/",
+        "https://accounts.example.test/start",
+        "https://login.example.test/",
+        "https://signin.example.test/",
+        "https://auth.example.test/flow",
+        "https://sso.example.test/",
+    ],
+)
+def test_a_200_at_a_sign_in_address_is_refused(final_url):
+    assert verdict(200, final_url=final_url) == ("refused", "sign-in address")
+
+
+@pytest.mark.parametrize(
+    "final_url",
+    [
+        "https://site.example.test/blog/loginless-design",
+        "https://site.example.test/catalogue",
+        "https://myaccounts.example.test/story",
+    ],
+)
+def test_an_address_that_only_contains_sign_in_letters_is_not_a_refusal(final_url):
+    assert verdict(200, final_url=final_url) == ("ok", None)
+
+
+def test_a_cloudflare_challenge_header_is_refused_even_with_an_ordinary_page():
+    assert verdict(200, headers={"cf-mitigated": "challenge"}) == ("refused", "challenge header")
+
+
+@pytest.mark.parametrize(
+    "marker", [b"challenge-platform", b"cf-chl-opt", b"g-recaptcha", b"h-captcha", b"cf-turnstile"]
+)
+def test_challenge_markup_in_a_small_html_page_is_refused(marker):
+    body = b"<html><body><div class='" + marker + b"'></div></body></html>"
+    assert verdict(200, body=body) == ("refused", "challenge markup")
+
+
+def test_challenge_markup_in_a_large_page_is_not_a_refusal():
+    body = b"<html><body><p>" + b"words " * 10000 + b"</p><div class='g-recaptcha'></div></body></html>"
+    assert verdict(200, body=body) == ("ok", None)
+
+
+def test_challenge_markup_in_a_pdf_is_not_a_refusal():
+    assert verdict(200, kind="pdf", body=b"%PDF-1.4 g-recaptcha") == ("ok", None)
+
+
+def test_a_small_page_whose_only_form_asks_for_a_password_is_refused():
+    body = b'<html><body><form><input type="password" name="pw"></form></body></html>'
+    assert verdict(200, body=body) == ("refused", "password form")
+
+
+def test_a_password_field_inside_an_article_page_is_not_a_refusal():
+    body = (
+        b"<html><body><article><p>How to choose one.</p></article>"
+        b"<form><input type=password></form></body></html>"
+    )
+    assert verdict(200, body=body) == ("ok", None)
+
+
+def test_a_bot_check_served_as_503_is_refused_not_later():
+    assert verdict(503, title="Just a moment...") == ("refused", "title")
+
+
+def test_a_bot_check_served_as_429_is_still_later():
+    assert verdict(429, title="Just a moment...") == ("later", None)
+
+
+def test_a_404_at_a_sign_in_address_is_broken():
+    assert verdict(404, final_url="https://site.example.test/login") == ("broken", None)
