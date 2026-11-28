@@ -144,9 +144,12 @@ def main(argv=None):
         header["blocks"] = [_as_json(block) for block in blocks]
         print(json.dumps(header, ensure_ascii=False))
         return 0
-    lines = [f"{key}: {value or ''}" for key, value in header.items()]
-    print("\n".join(lines))
-    for block in blocks:
-        print()
-        print(_shown(block))
+    sys.stdout.write(plain_text(header, blocks))
     return 0
+
+
+def plain_text(header, blocks):
+    """The plain output: `name: value` header lines, a blank line, then each block as a paragraph."""
+    parts = ["\n".join(f"{key}: {'' if value is None else value}" for key, value in header.items())]
+    parts += [_shown(block) for block in blocks]
+    return "\n\n".join(parts) + "\n"

@@ -167,7 +167,7 @@ def _parser():
     return parser
 
 
-def _check_timeout(text):
+def check_timeout(text):
     try:
         value = float(text)
     except ValueError:
@@ -194,7 +194,7 @@ def main(argv=None, clock=None):
     try:
         args = _parser().parse_args(argv)
         check_address(args.url)
-        _check_timeout(args.timeout)
+        check_timeout(args.timeout)
         _check_save(args.save)
     except UsageError as problem:
         print(f"fetch-page: {problem}", file=sys.stderr)
@@ -214,7 +214,7 @@ def main(argv=None, clock=None):
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
     try:
-        result, body = fetch(args.url, _check_timeout(args.timeout), clock)
+        result, body = fetch(args.url, check_timeout(args.timeout), clock)
     except KeyboardInterrupt:
         print("fetch-page: stopped; nothing was saved.", file=sys.stderr)
         return EXIT_STOPPED

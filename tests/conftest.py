@@ -81,3 +81,30 @@ def fetch(capsys):
         return code, out, err
 
     return run
+
+
+@pytest.fixture
+def save(capsys):
+    """Run save-page's main in this process: returns (exit code, stdout, stderr)."""
+    import datetime
+
+    from webtools import save_page
+
+    def clock():
+        return datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
+
+    def run(*argv):
+        code = save_page.main([str(a) for a in argv], clock=clock)
+        out, err = capsys.readouterr()
+        return code, out, err
+
+    return run
+
+
+@pytest.fixture
+def folders(tmp_path):
+    """The two folders save-page writes into: (sources, sources/text)."""
+    sources = tmp_path / "sources"
+    text = sources / "text"
+    text.mkdir(parents=True)
+    return sources, text
