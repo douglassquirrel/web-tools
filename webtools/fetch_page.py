@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import socket
 import ssl
 import sys
 from urllib.parse import quote, urljoin, urlsplit
@@ -14,6 +15,9 @@ from urllib.parse import quote, urljoin, urlsplit
 from webtools.htmlpage import kind_of, read_page
 
 EXIT_USAGE = 2
+EXIT_TRUNCATED = 8
+EXIT_SAVE_FAILED = 9
+EXIT_STOPPED = 130
 
 # A refusal that arrives looking like a page: each test has a name, reported as refused_by.
 BOT_TITLES = (
@@ -189,13 +193,38 @@ def main(argv=None, clock=None):
         return EXIT_USAGE
     except SystemExit as stop:  # --help
         return stop.code
+    if args.dry_run:
+        if args.json:
+            print(json.dumps({"would_fetch": args.url, "would_save_to": args.save}, ensure_ascii=False))
+        else:
+            print(f"would fetch: {args.url}")
+            print(f"would save to: {args.save}" if args.save else "would save: nothing (no --save)")
+        return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
-    result = fetch(args.url, _check_timeout(args.timeout), clock)
-    _report(result, args.json)
+    try:
+        result, body = fetch(args.url, _check_timeout(args.timeout), clock)
+    except KeyboardInterrupt:
+        print("fetch-page: stopped; nothing was saved.", file=sys.stderr)
+        return EXIT_STOPPED
+    code = EXIT_FOR[result["verdict"]]
     warning = _warning(result)
+    if args.save and warning:
+        warning += " Nothing was saved."
+    elif args.save and result["truncated"]:
+        cap = PDF_CAP if result["kind"] == "pdf" else PAGE_CAP
+        warning = f"the body is over the cap of {cap} bytes, so it was cut short and nothing was saved."
+        code = EXIT_TRUNCATED
+    elif args.save:
+        try:
+            _save(args.save, body)
+            result["saved"] = args.save
+        except SaveFailed as problem:
+            warning = str(problem)
+            code = EXIT_SAVE_FAILED
+    _report(result, args.json)
     if warning:
         print(f"fetch-page: {warning}", file=sys.stderr)
-    return EXIT_FOR[result["verdict"]]
+    return code
 
 
 EXIT_FOR = {"ok": 0, "refused": 3, "broken": 4, "unreachable": 5, "could not tell": 6, "later": 7}
@@ -234,8 +263,39 @@ PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
 
 
+class Unanswered(Exception):
+    """No answer came: the verdict is unreachable."""
+
+
+class Unreadable(Exception):
+    """Something came, but not an HTTP answer that can be read: could not tell."""
+
+
 def _get(url, timeout):
-    """One GET, no redirects followed: (status, headers, body, truncated)."""
+    """One GET, no redirects followed: (status, headers, body, truncated).
+
+    Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail.
+    """
+    host = urlsplit(url).hostname
+    try:
+        return _get_once(url, timeout)
+    except socket.gaierror:
+        raise Unanswered(f"the name {host} does not resolve") from None
+    except ConnectionRefusedError:
+        raise Unanswered(f"the connection to {host} was refused") from None
+    except socket.timeout:
+        raise Unanswered(f"no answer within {timeout:g} seconds from {host}") from None
+    except http.client.RemoteDisconnected:
+        raise Unanswered(f"{host} closed the connection without answering") from None
+    except ssl.SSLError as problem:
+        raise Unreadable(f"the secure connection failed: {problem}") from None
+    except http.client.HTTPException as problem:
+        raise Unreadable(f"the answer was not readable HTTP ({type(problem).__name__})") from None
+    except OSError as problem:
+        raise Unanswered(f"the connection to {host} failed: {problem.strerror or problem}") from None
+
+
+def _get_once(url, timeout):
     parts = urlsplit(url)
     if parts.scheme.lower() == "https":
         connection = http.client.HTTPSConnection(
@@ -267,20 +327,29 @@ def fetch(url, timeout, clock):
     result.update(url=url, final_url=url, truncated=False)
     result["fetched_at"] = clock().strftime("%Y-%m-%dT%H:%M:%SZ")
     current = url
-    for hop in range(MAX_REDIRECTS + 1):
-        status, headers, body, truncated = _get(current, timeout)
-        result.update(final_url=current, status=status)
+    hops = 0
+    while True:
+        result["final_url"] = current
+        try:
+            status, headers, body, truncated = _get(current, timeout)
+        except Unanswered as problem:
+            result.update(verdict="unreachable", detail=str(problem))
+            return result, b""
+        except Unreadable as problem:
+            return _cannot_tell(result, str(problem))
+        result["status"] = status
         if status not in REDIRECTS:
             break
         location = headers.get("location", "").strip()
         if not location:
             return _cannot_tell(result, f"a {status} redirect with no address to go to")
-        if hop == MAX_REDIRECTS:
+        if hops == MAX_REDIRECTS:
             return _cannot_tell(result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}")
         following = urljoin(current, location)
         if urlsplit(following).scheme.lower() not in ("http", "https"):
             return _cannot_tell(result, f"a redirect to {following}, which is not http or https")
         current = following
+        hops += 1
     content_type = headers.get("content-type", "")
     kind = kind_of(content_type, body[:SNIFF])
     title = read_page(body, content_type).title if kind == "html" else None
@@ -295,12 +364,12 @@ def fetch(url, timeout, clock):
         size=len(body),
         truncated=truncated,
     )
-    return result
+    return result, body
 
 
 def _cannot_tell(result, detail):
     result.update(verdict="could not tell", detail=detail)
-    return result
+    return result, b""
 
 
 def _warning(result):
@@ -310,17 +379,40 @@ def _warning(result):
         why = f"HTTP {status}" if result["refused_by"] == "status" else result["refused_by"]
         return (
             f"the site refused ({why}): it gave a bot check or sign-in page, not the page. "
-            "Nothing was saved; open it in a browser if you need it."
+            "Open it in a browser if you need it."
         )
     if verdict == "broken":
         return f"the page is not there (HTTP {status}). Check the address."
     if verdict == "later":
-        return f"the site asked to be tried later (HTTP {status}). Nothing was saved; try again later."
+        return f"the site asked to be tried later (HTTP {status}). Try again later."
     if verdict == "unreachable":
         return f"{detail}. Check the address and the connection."
     if verdict == "could not tell":
         return f"could not tell what came back: {detail or f'HTTP {status}'}."
     return None
+
+
+class SaveFailed(Exception):
+    """The page was fetched, but could not be saved: exit 9."""
+
+
+def _save(path, body):
+    """Write body to path, which must not exist; never writes over a file."""
+    try:
+        handle = open(path, "xb")
+    except FileExistsError:
+        raise SaveFailed(
+            f"could not save to {path}: it already exists now (made while fetching), "
+            "and fetch-page never writes over a file"
+        ) from None
+    except OSError as problem:
+        raise SaveFailed(f"could not save to {path}: {problem.strerror}") from None
+    try:
+        with handle:
+            handle.write(body)
+    except OSError as problem:
+        os.remove(path)
+        raise SaveFailed(f"could not save to {path}: {problem.strerror}; nothing was left") from None
 
 
 def _shown(value):

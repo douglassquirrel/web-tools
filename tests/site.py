@@ -79,3 +79,40 @@ def closed_address():
     port = sock.getsockname()[1]
     sock.close()
     return f"http://127.0.0.1:{port}/"
+
+
+def raw_server(reply):
+    """A server that, for each connection, reads the request, sends `reply` (bytes) and closes.
+
+    Returns (stop, address); call stop() after.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    sock.settimeout(0.05)
+    running = threading.Event()
+    running.set()
+
+    def serve():
+        while running.is_set():
+            try:
+                conn, _ = sock.accept()
+            except OSError:
+                continue
+            with conn:
+                conn.settimeout(1)
+                try:
+                    conn.recv(65536)
+                    conn.sendall(reply)
+                except OSError:
+                    pass
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+
+    def stop():
+        running.clear()
+        thread.join()
+        sock.close()
+
+    return stop, f"http://127.0.0.1:{sock.getsockname()[1]}/"
