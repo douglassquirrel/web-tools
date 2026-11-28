@@ -13,6 +13,7 @@ EXIT_USAGE = 2
 EXIT_CANNOT_TELL = 6
 EXIT_WRITE_FAILED = 9
 EXIT_SHORT_TEXT = 10
+EXIT_MISREAD = 11
 SHORT_TEXT = 100  # words: fewer, and the page may build its text with JavaScript
 EXIT_STOPPED = 130
 
@@ -39,6 +40,8 @@ exit codes (one page):
   8   over the cap, so nothing was saved
   9   could not write; nothing was left
   10  saved, but under 100 words of text: the page may build its text with JavaScript
+  11  saved, but perhaps misread: the part taken is short and the whole page is not
+      (at least 100 words and three times as many); page-text --whole gives it all
 exit codes (--from):
   0   every page saved
   1   some page not saved, or a line that is not 'URL NAME'
@@ -124,7 +127,8 @@ def _text_of(result, body):
         "author": page.author or None,
         "words": words,
     }
-    return plain_text(header, blocks), scope, words
+    page_words = sum(len(block.text.split()) for block in page.blocks)
+    return plain_text(header, blocks), scope, words, page_words
 
 
 BROWSER = "Nothing was saved; save it from a browser if it is needed."
@@ -144,11 +148,12 @@ def _what_came_back(result):
 class Outcome:
     """What became of one page: its exit code, and the line to say (to stdout if saved)."""
 
-    def __init__(self, code, line, saved, warning=None):
+    def __init__(self, code, line, saved, warning=None, note=None):
         self.code = code
         self.line = line
         self.saved = saved
-        self.warning = warning
+        self.warning = warning  # for stderr, one page
+        self.note = note  # added to the line, in a list
 
 
 def _not_saved(name, code, why):
@@ -184,7 +189,7 @@ def save_one(url, name, into, text_into, timeout, clock):
         return _not_saved(name, EXIT_CANNOT_TELL, why)
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
-    text, scope, words = _text_of(result, body)
+    text, scope, words, page_words = _text_of(result, body)
     try:
         _write_new(page_path, body)
     except WriteFailed as problem:
@@ -196,12 +201,19 @@ def save_one(url, name, into, text_into, timeout, clock):
         why = f"{problem}; {page_path} was removed again, so nothing was left."
         return _not_saved(name, EXIT_WRITE_FAILED, why)
     line = f"saved {page_path} and {text_path} ({scope}, {words} words)"
+    if words < SHORT_TEXT and page_words >= SHORT_TEXT and page_words >= 3 * words:
+        warning = (
+            f"{name} may be misread: the part taken ({scope}) holds {words} words, but the whole "
+            f"page has {page_words}. Check it; page-text --whole gives the whole page."
+        )
+        note = f"perhaps misread: the whole page has {page_words} words; try page-text --whole"
+        return Outcome(EXIT_MISREAD, line, True, warning, note)
     if words < SHORT_TEXT:
         warning = (
             f"{name} has only {words} words of text: the page may build its text with "
             "JavaScript. Check it, and save it from a browser if the text is missing."
         )
-        return Outcome(EXIT_SHORT_TEXT, line, True, warning)
+        return Outcome(EXIT_SHORT_TEXT, line, True, warning, "short text: check it in a browser")
     return Outcome(0, line, True)
 
 
@@ -261,7 +273,7 @@ def would_write(name, into, text_into):
 
 def save_many(listing, into, text_into, timeout, clock, out, dry_run=False):
     """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
-    saved = short = 0
+    saved = short = misread = 0
     not_saved = {}
     seen = 0
     for number, line in enumerate(listing.splitlines(), start=1):
@@ -286,18 +298,18 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False):
         outcome = save_one(url, name, into, text_into, timeout, clock)
         if outcome.saved:
             saved += 1
-            if outcome.warning:
-                short += 1
-                print(f"{outcome.line}; short text: check it in a browser", file=out)
-            else:
-                print(outcome.line, file=out)
+            short += outcome.code == EXIT_SHORT_TEXT
+            misread += outcome.code == EXIT_MISREAD
+            print(outcome.line + (f"; {outcome.note}" if outcome.note else ""), file=out)
         else:
             print(outcome.line, file=out)
             why = NOT_SAVED_AS[outcome.code]
             not_saved[why] = not_saved.get(why, 0) + 1
     tally = f"{'would fetch' if dry_run else 'saved'} {saved} of {seen}"
-    if short:
-        tally += f" ({short} with short text)"
+    flagged = [f"{short} with short text"] if short else []
+    flagged += [f"{misread} perhaps misread"] if misread else []
+    if flagged:
+        tally += f" ({', '.join(flagged)})"
     if not_saved:
         counts = ", ".join(f"{why} {n}" for why, n in sorted(not_saved.items()))
         tally += f"; not saved {sum(not_saved.values())}: {counts}"

@@ -26,8 +26,10 @@ HELP_EPILOG = """\
 output:
   A header (url, title, author, scope), a blank line, then each block as a paragraph:
   headings as "#" marks to their level, list items as "- ", quotes as "> ", links as their text.
-  scope is "article" when the page marks its article (<article>, else <main>, else
-  role="main") and only that is given, or "whole page".
+  Only the page's own article is given: the innermost <article>, <main> or role="main" that
+  holds the headline (the first h1); with no headline, the first <main>, else the <article>
+  with the most words. scope says which: "article", "main", or "whole page" when the page
+  marks none (or with --whole).
   --json gives one object: url, title, author, scope, and blocks, each with kind (heading,
   paragraph, list item, quote), level (headings only), text, links (text and href) and
   in_article.

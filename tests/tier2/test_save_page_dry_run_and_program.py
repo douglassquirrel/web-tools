@@ -65,7 +65,7 @@ def test_help_names_the_forms_and_every_exit_code(save):
     code, out, _ = save("--help")
     assert code == 0
     assert "--from FILE" in out and "--dry-run" in out
-    for exit_code in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+    for exit_code in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
         assert f"  {exit_code} " in out
 
 

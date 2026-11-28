@@ -243,7 +243,17 @@ def test_no_file_is_a_usage_error(run):
 def test_help_explains_the_output_and_exit_codes(run):
     code, out, _ = run("--help")
     assert code == 0
-    for words in ["--whole", "--json", "--url", "article", "whole page", "  3 ", "  4 "]:
+    for words in [
+        "--whole",
+        "--json",
+        "--url",
+        '"article"',
+        '"main"',
+        '"whole page"',
+        "headline",
+        "  3 ",
+        "  4 ",
+    ]:
         assert words in out
 
 

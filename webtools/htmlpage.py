@@ -144,7 +144,7 @@ class Block:
         self.level = level  # 1 to 6 for a heading, else None
         self.text = text
         self.links = links  # [{"text": ..., "href": ...}]
-        self.inside = inside  # {"article": id or None, "main": ..., "role-main": ...}
+        self.inside = inside  # the open containers, outermost first: (("main", 0), ("article", 2))
         self.in_article = False
 
 
@@ -256,11 +256,7 @@ class _Reader(HTMLParser):
         return "paragraph", None
 
     def _inside(self):
-        inside = dict.fromkeys(CONTAINERS)
-        for element in self.open:
-            if element.container and inside[element.container] is None:
-                inside[element.container] = element.number
-        return inside
+        return tuple((e.container, e.number) for e in self.open if e.container)
 
     def _flush(self):
         if self.link is not None and self.link["parts"]:
@@ -364,19 +360,42 @@ def read_page(body, content_type=""):
     return page
 
 
-def choose(page, whole=False):
-    """('article' or 'whole page', the blocks), marking each block's in_article.
+def _own_article(blocks):
+    """The container that is the page's own article, as (kind, number), or None.
 
-    The article is the first <article> with text, else the first <main> with text, else the
-    first element with role="main" with text; with none, or with whole=True, the whole page.
+    The headline (the first h1 that is reading matter) decides: the innermost container holding
+    it. Without one: the first <main> with text, else the first role="main", else the
+    <article> with the most words (the first, on a tie).
     """
-    for container in CONTAINERS:
-        numbers = [b.inside[container] for b in page.blocks if b.inside[container] is not None]
+    for block in blocks:
+        if block.kind == "heading" and block.level == 1:
+            if block.inside:
+                return block.inside[-1]
+            break
+    for kind in ("main", "role-main"):
+        numbers = [n for b in blocks for k, n in b.inside if k == kind]
         if numbers:
-            first = min(numbers)
-            for block in page.blocks:
-                block.in_article = block.inside[container] == first
-            if whole:
-                return "whole page", list(page.blocks)
-            return "article", [b for b in page.blocks if b.in_article]
-    return "whole page", list(page.blocks)
+            return (kind, min(numbers))
+    words = {}  # by now no block is inside a main, so every container left is an <article>
+    for block in blocks:
+        for _, n in block.inside:
+            words[n] = words.get(n, 0) + len(block.text.split())
+    if words:
+        most = max(words.values())
+        return ("article", min(n for n, count in words.items() if count == most))
+    return None
+
+
+def choose(page, whole=False):
+    """('article', 'main' or 'whole page', the blocks), marking each block's in_article.
+
+    The part taken is the page's own article (see _own_article); with none, or with whole=True,
+    the whole page.
+    """
+    own = _own_article(page.blocks)
+    for block in page.blocks:
+        block.in_article = own is not None and own in block.inside
+    if own is None or whole:
+        return "whole page", list(page.blocks)
+    scope = "article" if own[0] == "article" else "main"
+    return scope, [b for b in page.blocks if b.in_article]
