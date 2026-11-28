@@ -130,3 +130,59 @@ def test_a_bot_check_served_as_429_is_still_later():
 
 def test_a_404_at_a_sign_in_address_is_broken():
     assert verdict(404, final_url="https://site.example.test/login") == ("broken", None)
+
+
+# Settled 11 (beyond-ai's Request 14): a Friendly Captcha page passed as ok.
+
+FRIENDLY = (
+    b"<!DOCTYPE html><html><head><title>Example Press -- Verification required!</title>"
+    b'<script type="module" src="https://cdn.example.test/@friendlycaptcha/sdk/site.min.js"></script>'
+    b"</head><body><h1>Verification required!</h1><p>Please complete this challenge.</p>"
+    b'<div class="frc-captcha" data-sitekey="x"></div></body></html>'
+)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Example Press -- Verification required!",
+        "Please complete this challenge",
+        "Verify you are a human",
+        "Checking your browser before accessing",
+        "One more step",
+    ],
+)
+def test_the_new_bot_check_titles_are_refused(title):
+    assert verdict(200, title=title) == ("refused", "title")
+
+
+def test_the_friendly_captcha_page_as_beyond_ai_met_it_is_refused_by_its_title():
+    assert verdict(200, body=FRIENDLY, title="Example Press -- Verification required!") == (
+        "refused",
+        "title",
+    )
+
+
+@pytest.mark.parametrize("marker", [b"friendlycaptcha", b"frc-captcha"])
+def test_friendly_captchas_markup_is_refused_with_a_neutral_title(marker):
+    body = b"<html><body><div class='" + marker + b"'></div><p>Hello.</p></body></html>"
+    assert verdict(200, body=body, title="Example Press") == ("refused", "challenge markup")
+
+
+def test_a_small_page_mentioning_captcha_anywhere_is_refused_by_the_general_test():
+    body = b"<html><body><div id='newcaptcha-widget'></div><p>Wait.</p></body></html>"
+    assert verdict(200, body=body, title="Example Press") == ("refused", "captcha")
+
+
+def test_a_captcha_on_an_article_page_is_not_a_refusal():
+    body = b"<html><body><article><p>The story.</p></article><div class='captcha'></div></body></html>"
+    assert verdict(200, body=body, title="A story") == ("ok", None)
+
+
+def test_a_long_page_that_mentions_verification_required_in_its_text_is_ok():
+    body = (
+        b"<html><body><article><h1>How banks check</h1><p>"
+        + b"Verification required is a phrase banks use. " * 2000
+        + b"</p></article></body></html>"
+    )
+    assert verdict(200, body=body, title="How banks check") == ("ok", None)

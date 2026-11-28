@@ -26,7 +26,12 @@ BOT_TITLES = (
     "attention required",
     "are you a robot",
     "verify you are human",
+    "verify you are a human",
     "security check",
+    "verification required",
+    "complete this challenge",
+    "checking your browser",
+    "one more step",
 )
 SIGN_IN_PATH_PARTS = {"login", "signin", "sign-in", "sign_in"}
 SIGN_IN_HOST_STARTS = ("accounts.", "login.", "signin.", "auth.", "sso.")
@@ -36,6 +41,8 @@ CHALLENGE_MARKERS = (
     b"g-recaptcha",
     b"h-captcha",
     b"cf-turnstile",
+    b"friendlycaptcha",
+    b"frc-captcha",
 )
 SMALL_PAGE = 50 * 1024
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
@@ -63,8 +70,11 @@ def refusal_test(headers, final_url, kind, body, title):
         lowered_body = body.lower()
         if any(marker in lowered_body for marker in CHALLENGE_MARKERS):
             return "challenge markup"
-        if PASSWORD_FIELD.search(body) and not ARTICLE_TAG.search(body):
+        no_article = not ARTICLE_TAG.search(body)
+        if PASSWORD_FIELD.search(body) and no_article:
             return "password form"
+        if b"captcha" in lowered_body and no_article:
+            return "captcha"
     return None
 
 

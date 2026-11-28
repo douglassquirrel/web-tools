@@ -80,3 +80,14 @@ def test_a_page_over_the_cap_saves_nothing(save, site, folders, monkeypatch):
     assert code == 8
     assert "over the cap of 100 bytes" in err
     assert everything(sources) == ["text"]
+
+
+def test_the_friendly_captcha_page_beyond_ai_met_saves_nothing(save, site, folders):
+    from tests.tier1.test_fetch_classify import FRIENDLY
+
+    sources, _ = folders
+    site.routes["/v"] = Answer(200, FRIENDLY)
+    code, out, err = run_one(save, site, folders, "/v")
+    assert (code, out) == (3, "")
+    assert err.startswith("save-page: not saved src: refused (title)")
+    assert everything(sources) == ["text"]
