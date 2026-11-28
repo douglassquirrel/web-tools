@@ -82,7 +82,7 @@ A refusal can arrive as a 200. These tests catch the common ones, in this order:
 | `title` | The title contains "just a moment", "access denied", "attention required", "are you a robot", "verify you are human", "verify you are a human", "security check", "verification required", "complete this challenge", "checking your browser" or "one more step" (any case). |
 | `sign-in address` | The final address's path has a part `login`, `signin`, `sign-in` or `sign_in`, or its host begins `accounts.`, `login.`, `signin.`, `auth.` or `sso.`. |
 | `challenge header` | The answer has the header `cf-mitigated: challenge`. |
-| `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, `friendlycaptcha` or `frc-captcha`. |
+| `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, `friendlycaptcha` or `frc-captcha`. A `challenge-platform` whose path leads to `scripts/jsd/` (directly, or after `h/` and one more part) is not counted: Cloudflare puts that script on pages it lets through. |
 | `password form` | An HTML page under 50 KB has a password field and no `<article>`. |
 | `captcha` | An HTML page under 50 KB with no `<article>` mentions "captcha" anywhere in its markup: a captcha service not named above. |
 
@@ -318,7 +318,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (350 tests, about 4 seconds) needs no network: every fetch is from a test server on
+The suite (368 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -372,6 +372,8 @@ expected, https certificates checked. Wikipedia had given the browser-like agent
 - 28 November 2026: `fetch-page` names itself to Wikimedia's sites (`web-tools-fetch-page/1 (...)`)
   and reports `Retry-After`; `--dry-run` shows the User-Agent; `save-page --from` waits 1 second
   between pages from the same site.
+- 28 November 2026: `fetch-page` no longer takes Cloudflare's passive script (`challenge-platform/.../scripts/jsd/`)
+  alone for a bot check; a page it used to call `refused` (`challenge markup`) may now be `ok`, and `save-page` saves it.
 
 ## Contributing
 

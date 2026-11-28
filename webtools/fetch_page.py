@@ -35,8 +35,11 @@ BOT_TITLES = (
 )
 SIGN_IN_PATH_PARTS = {"login", "signin", "sign-in", "sign_in"}
 SIGN_IN_HOST_STARTS = ("accounts.", "login.", "signin.", "auth.", "sso.")
+# Cloudflare's scripts/jsd/ is its passive script, put on ordinary pages it lets through.
+CHALLENGE_PLATFORM = re.compile(
+    rb"challenge-platform(?!\\?/(?:h\\?/[^/\\]+\\?/)?scripts\\?/jsd\\?/)"
+)
 CHALLENGE_MARKERS = (
-    b"challenge-platform",
     b"cf-chl-",
     b"g-recaptcha",
     b"h-captcha",
@@ -68,7 +71,9 @@ def refusal_test(headers, final_url, kind, body, title):
         return "challenge header"
     if kind == "html" and len(body) < SMALL_PAGE:
         lowered_body = body.lower()
-        if any(marker in lowered_body for marker in CHALLENGE_MARKERS):
+        if CHALLENGE_PLATFORM.search(lowered_body) or any(
+            marker in lowered_body for marker in CHALLENGE_MARKERS
+        ):
             return "challenge markup"
         no_article = not ARTICLE_TAG.search(body)
         if PASSWORD_FIELD.search(body) and no_article:

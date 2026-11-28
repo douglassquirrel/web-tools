@@ -91,3 +91,13 @@ def test_the_friendly_captcha_page_beyond_ai_met_saves_nothing(save, site, folde
     assert (code, out) == (3, "")
     assert err.startswith("save-page: not saved src: refused (title)")
     assert everything(sources) == ["text"]
+
+
+def test_a_page_with_only_cloudflares_passive_script_is_saved(save, site, folders):
+    from tests.tier1.test_fetch_classify import PASSIVE, page_with
+
+    sources, _ = folders
+    site.routes["/v"] = Answer(200, page_with(PASSIVE, b"<p>" + b"word " * 150 + b"</p>"))
+    code, _, err = run_one(save, site, folders, "/v")
+    assert (code, err) == (0, "")
+    assert sorted(everything(sources)) == ["src.html", "text", "text/src.html.txt"]

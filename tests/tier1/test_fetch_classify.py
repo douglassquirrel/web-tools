@@ -188,3 +188,72 @@ def test_a_long_page_that_mentions_verification_required_in_its_text_is_ok():
         + b"</p></article></body></html>"
     )
     assert verdict(200, body=body, title="How banks check") == ("ok", None)
+
+
+# Settled 13: Cloudflare adds its passive script to ordinary pages it lets through.
+
+PASSIVE = b"/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=x"
+
+
+def page_with(script, rest=b""):
+    return (
+        b"<html><body><h1>Old error codes</h1><p>What each number means.</p><script>var u='"
+        + script
+        + b"';</script>"
+        + rest
+        + b"</body></html>"
+    )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        PASSIVE,
+        b"/cdn-cgi/challenge-platform/h/b/scripts/jsd/main.js",
+        rb"\/cdn-cgi\/challenge-platform\/scripts\/jsd\/main.js",
+        rb"\/cdn-cgi\/challenge-platform\/h\/g\/scripts\/jsd\/main.js",
+        PASSIVE.upper(),
+    ],
+)
+def test_cloudflares_passive_script_alone_is_not_a_refusal(script):
+    assert verdict(200, body=page_with(script), title="Old error codes") == ("ok", None)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        b"/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1?ray=x",
+        b"/cdn-cgi/challenge-platform/orchestrate/jsch/v1",
+        b"/cdn-cgi/challenge-platform/scripts/other/main.js",
+        b"/cdn-cgi/challenge-platform/scripts/jsdx/main.js",
+        b"/cdn-cgi/challenge-platform/h/b/c/scripts/jsd/main.js",
+        b"/cdn-cgi/challenge-platform",
+    ],
+)
+def test_any_other_challenge_platform_path_is_still_refused(script):
+    assert verdict(200, body=page_with(script)) == ("refused", "challenge markup")
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        b"<script src='/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1'></script>",
+        b"<div class='cf-turnstile'></div>",
+        b"<form id='cf-chl-form'></form>",
+        b"<div class='g-recaptcha'></div>",
+    ],
+)
+def test_a_real_challenge_sign_beside_the_passive_script_is_still_refused(rest):
+    assert verdict(200, body=page_with(PASSIVE, rest)) == ("refused", "challenge markup")
+
+
+def test_a_challenge_page_with_the_passive_script_is_still_refused_by_header_or_title():
+    body = page_with(PASSIVE)
+    by_header = verdict(200, headers={"cf-mitigated": "challenge"}, body=body)
+    assert by_header == ("refused", "challenge header")
+    assert verdict(200, body=body, title="Just a moment...") == ("refused", "title")
+
+
+def test_a_password_form_beside_the_passive_script_is_still_refused():
+    body = page_with(PASSIVE, b"<form><input type='password'></form>")
+    assert verdict(200, body=body) == ("refused", "password form")
