@@ -8,7 +8,9 @@ def page_of(html):
 
 
 def test_a_link_in_a_paragraph_keeps_its_text_and_address():
-    page = page_of("<p>See <a href='https://a.example.test/r'>the report</a> and <a href=/b>this</a>.</p>")
+    page = page_of(
+        "<p>See <a href='https://a.example.test/r'>the report</a> and <a href=/b>this</a>.</p>"
+    )
     [block] = page.blocks
     assert block.text == "See the report and this."
     assert block.links == [

@@ -7,7 +7,9 @@ from tests.site import page
 
 def plain(out):
     """The plain output as a dict of its lines."""
-    return dict(line.split(": ", 1) if ": " in line else (line.rstrip(":"), "") for line in out.splitlines())
+    return dict(
+        line.split(": ", 1) if ": " in line else (line.rstrip(":"), "") for line in out.splitlines()
+    )
 
 
 def test_a_page_that_answers_200_is_ok_and_reported_in_plain_lines(fetch, site):
@@ -80,9 +82,9 @@ def test_the_request_is_plain_with_no_cookies_and_a_browser_like_agent(fetch, si
 
 
 def test_a_title_with_non_ascii_and_markup_characters_comes_through_as_data(fetch, site):
-    title = "Café &lt;/script&gt; \"quotes\" $HOME \\ back"
+    title = 'Café &lt;/script&gt; "quotes" $HOME \\ back'
     site.routes["/"] = page(title=title)
-    code, out, _ = fetch(site.url("/"), "--json")
+    _code, out, _ = fetch(site.url("/"), "--json")
     assert json.loads(out)["title"] == 'Café </script> "quotes" $HOME \\ back'
 
 

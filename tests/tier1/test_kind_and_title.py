@@ -44,7 +44,7 @@ def test_bytes_that_are_not_utf8_become_replacement_characters():
 
 
 def test_an_unknown_character_set_falls_back_to_utf8():
-    assert decode("é".encode("utf-8"), "text/html; charset=no-such-set") == "é"
+    assert decode("é".encode(), "text/html; charset=no-such-set") == "é"
 
 
 def test_a_utf8_byte_order_mark_is_dropped():

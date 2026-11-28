@@ -95,7 +95,11 @@ def test_challenge_markup_in_a_small_html_page_is_refused(marker):
 
 
 def test_challenge_markup_in_a_large_page_is_not_a_refusal():
-    body = b"<html><body><p>" + b"words " * 10000 + b"</p><div class='g-recaptcha'></div></body></html>"
+    body = (
+        b"<html><body><p>"
+        + b"words " * 10000
+        + b"</p><div class='g-recaptcha'></div></body></html>"
+    )
     assert verdict(200, body=body) == ("ok", None)
 
 

@@ -86,7 +86,7 @@ def test_whole_keeps_the_menu_the_advert_and_says_whole_page(run, story):
 def test_a_page_with_no_article_gives_the_whole_page_and_says_so(run, tmp_path):
     path = tmp_path / "plain.html"
     path.write_text("<html><body><h1>Notes</h1><p>One.</p></body></html>", encoding="utf-8")
-    code, out, _ = run(path)
+    _code, out, _ = run(path)
     assert out == "url: \ntitle: Notes\nauthor: \nscope: whole page\n\n# Notes\n\nOne.\n"
 
 
@@ -125,7 +125,13 @@ def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
         },
     ]
     assert [b["kind"] for b in result["blocks"]] == [
-        "heading", "paragraph", "heading", "list item", "list item", "heading", "quote",
+        "heading",
+        "paragraph",
+        "heading",
+        "list item",
+        "list item",
+        "heading",
+        "quote",
     ]
 
 
@@ -133,7 +139,10 @@ def test_json_with_whole_marks_what_is_outside_the_article(run, story):
     _, out, _ = run(story, "--json", "--whole")
     blocks = json.loads(out)["blocks"]
     assert blocks[0] == {
-        "kind": "paragraph", "text": "Buy a boat today.", "links": [], "in_article": False,
+        "kind": "paragraph",
+        "text": "Buy a boat today.",
+        "links": [],
+        "in_article": False,
     }
     assert json.loads(out)["scope"] == "whole page"
 
@@ -172,7 +181,7 @@ def test_bytes_that_are_not_utf8_still_give_text(run, tmp_path):
 
 
 def test_a_file_name_with_spaces_quotes_and_decomposed_accents_is_read(run, tmp_path):
-    name = unicodedata.normalize("NFD", "café \"it's\" $x.html")
+    name = unicodedata.normalize("NFD", 'café "it\'s" $x.html')
     path = tmp_path / name
     path.write_text("<p>Named.</p>", encoding="utf-8")
     assert run(path)[1].endswith("Named.\n")
@@ -215,7 +224,9 @@ def test_a_file_that_cannot_be_read_is_refused(run, tmp_path):
         (b"", "empty"),
     ],
 )
-def test_a_file_that_is_not_html_is_refused_saying_what_it_seems_to_be(run, tmp_path, content, seems):
+def test_a_file_that_is_not_html_is_refused_saying_what_it_seems_to_be(
+    run, tmp_path, content, seems
+):
     path = tmp_path / "thing.html"
     path.write_bytes(content)
     code, out, err = run(path)
@@ -248,7 +259,12 @@ def test_stopping_with_control_c_is_a_plain_message(run, story, monkeypatch):
 def program(*argv, cwd):
     return subprocess.run(
         [str(COMMAND), *map(str, argv)],
-        cwd=cwd, env=MAC_PATH, capture_output=True, text=True, timeout=30, check=False,
+        cwd=cwd,
+        env=MAC_PATH,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
     )
 
 

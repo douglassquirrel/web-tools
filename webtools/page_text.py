@@ -121,7 +121,9 @@ def main(argv=None):
         body = _read(args.file)
         seems = what_it_seems(body)
         if seems:
-            raise Refusal(f"{args.file} seems to be {seems}; page-text reads HTML only.", EXIT_NOT_HTML)
+            raise Refusal(
+                f"{args.file} seems to be {seems}; page-text reads HTML only.", EXIT_NOT_HTML
+            )
         page = read_page(body)
     except Refusal as problem:
         print(f"page-text: {problem}", file=sys.stderr)

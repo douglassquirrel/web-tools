@@ -36,7 +36,9 @@ def network_guard(monkeypatch):
     def getaddrinfo(host, *args, **kwargs):
         if host not in LOCAL:
             guard.block(host)
-            raise socket.gaierror(socket.EAI_NONAME, f"lookup of {host!r} blocked by the test guard")
+            raise socket.gaierror(
+                socket.EAI_NONAME, f"lookup of {host!r} blocked by the test guard"
+            )
         return real_getaddrinfo(host, *args, **kwargs)
 
     def connect(sock, address):

@@ -15,22 +15,82 @@ BROWSER_NAMES = {"latin_1": "cp1252", "iso8859-1": "cp1252", "ascii": "cp1252"}
 
 # Never reading matter, wherever they are.
 SKIPPED = {
-    "head", "script", "style", "noscript", "template", "svg", "math", "nav", "aside", "form",
-    "button", "iframe", "select", "textarea", "object", "canvas", "dialog",
+    "head",
+    "script",
+    "style",
+    "noscript",
+    "template",
+    "svg",
+    "math",
+    "nav",
+    "aside",
+    "form",
+    "button",
+    "iframe",
+    "select",
+    "textarea",
+    "object",
+    "canvas",
+    "dialog",
 }
 # The site's own header and footer: left out, except inside the article (a headline, a byline).
 SITE_PARTS = {"header", "footer"}
 VOID = {
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
-    "source", "track", "wbr",
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
 }
 HEADINGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6}
 # Where one block of text ends and the next begins.
 BOUNDARIES = {
-    "address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details",
-    "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "header",
-    "hr", "html", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody",
-    "td", "tfoot", "th", "thead", "tr", "ul",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "body",
+    "caption",
+    "center",
+    "dd",
+    "details",
+    "dialog",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "header",
+    "hr",
+    "html",
+    "li",
+    "main",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
 } | set(HEADINGS)
 CONTAINERS = ("article", "main", "role-main")
 
@@ -60,7 +120,7 @@ def decode(body, content_type=""):
     Bytes that cannot be read become U+FFFD, so text always comes out.
     """
     if body.startswith(codecs.BOM_UTF8):
-        return body[len(codecs.BOM_UTF8):].decode("utf-8", errors="replace")
+        return body[len(codecs.BOM_UTF8) :].decode("utf-8", errors="replace")
     if body.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return body.decode("utf-16", errors="replace")
     label = None

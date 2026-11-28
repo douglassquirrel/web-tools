@@ -53,13 +53,26 @@ def test_text_loose_in_a_div_is_a_paragraph_of_its_own():
 
 
 def test_inline_markup_does_not_split_a_paragraph_and_spaces_are_tidied():
-    html = "<p>A <em>very</em>\n   <strong>bold</strong> <a href='/x'>link</a><br>here &amp; now.</p>"
+    html = (
+        "<p>A <em>very</em>\n   <strong>bold</strong> <a href='/x'>link</a><br>here &amp; now.</p>"
+    )
     assert blocks(html) == [("paragraph", None, "A very bold link here & now.")]
 
 
 @pytest.mark.parametrize(
     "tag",
-    ["script", "style", "noscript", "template", "nav", "aside", "form", "button", "iframe", "select"],
+    [
+        "script",
+        "style",
+        "noscript",
+        "template",
+        "nav",
+        "aside",
+        "form",
+        "button",
+        "iframe",
+        "select",
+    ],
 )
 def test_what_is_not_reading_matter_is_left_out(tag):
     html = f"<p>Kept.</p><{tag}><p>Dropped {tag}.</p></{tag}><p>Also kept.</p>"
@@ -91,7 +104,9 @@ def test_anything_hidden_is_left_out():
 
 
 def test_the_head_gives_no_blocks():
-    html = "<html><head><title>T</title><meta name=x content=y></head><body><p>Body.</p></body></html>"
+    html = (
+        "<html><head><title>T</title><meta name=x content=y></head><body><p>Body.</p></body></html>"
+    )
     assert blocks(html) == [("paragraph", None, "Body.")]
 
 
@@ -105,7 +120,7 @@ def test_an_end_tag_with_no_start_is_ignored():
 
 
 def test_non_ascii_and_markup_like_text_comes_through_as_data():
-    html = "<p>Café &lt;/script&gt; \"q\" $HOME \\ 日本</p>"
+    html = '<p>Café &lt;/script&gt; "q" $HOME \\ 日本</p>'
     assert blocks(html) == [("paragraph", None, 'Café </script> "q" $HOME \\ 日本')]
 
 

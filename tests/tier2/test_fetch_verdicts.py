@@ -19,7 +19,9 @@ from tests.site import Answer, page
         (500, "could not tell", 6, "could not tell what came back: HTTP 500"),
     ],
 )
-def test_each_status_gives_its_verdict_exit_code_and_message(fetch, site, status, verdict, code, words):
+def test_each_status_gives_its_verdict_exit_code_and_message(
+    fetch, site, status, verdict, code, words
+):
     site.routes["/p"] = page(status=status)
     got, out, err = fetch(site.url("/p"), "--json")
     assert got == code
@@ -51,9 +53,7 @@ def test_a_pdf_served_as_application_pdf_is_ok_with_kind_pdf_and_no_title(fetch,
 
 
 def test_a_pdf_served_as_octet_stream_is_told_by_its_first_bytes(fetch, site):
-    site.routes["/r"] = Answer(
-        200, b"%PDF-1.4\nfake", {"Content-Type": "application/octet-stream"}
-    )
+    site.routes["/r"] = Answer(200, b"%PDF-1.4\nfake", {"Content-Type": "application/octet-stream"})
     code, out, _ = fetch(site.url("/r"), "--json")
     assert (code, json.loads(out)["kind"]) == (0, "pdf")
 

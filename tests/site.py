@@ -20,7 +20,7 @@ def page(title="A page", text="Words of the page.", status=200, headers=None):
     body = (
         f"<!DOCTYPE html><html><head><title>{title}</title></head>"
         f"<body><article><p>{text}</p></article></body></html>"
-    ).encode("utf-8")
+    ).encode()
     return Answer(status, body, headers)
 
 

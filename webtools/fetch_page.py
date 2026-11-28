@@ -30,7 +30,13 @@ BOT_TITLES = (
 )
 SIGN_IN_PATH_PARTS = {"login", "signin", "sign-in", "sign_in"}
 SIGN_IN_HOST_STARTS = ("accounts.", "login.", "signin.", "auth.", "sso.")
-CHALLENGE_MARKERS = (b"challenge-platform", b"cf-chl-", b"g-recaptcha", b"h-captcha", b"cf-turnstile")
+CHALLENGE_MARKERS = (
+    b"challenge-platform",
+    b"cf-chl-",
+    b"g-recaptcha",
+    b"h-captcha",
+    b"cf-turnstile",
+)
 SMALL_PAGE = 50 * 1024
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
@@ -101,7 +107,7 @@ def check_address(address):
     if not parts.hostname:
         raise UsageError(f"{address!r} has no host: give an address like https://example.org/page")
     try:
-        parts.port
+        _ = parts.port  # reading it raises ValueError for a port that is not a number
     except ValueError:
         raise UsageError(f"{address!r} has a port that is not a number") from None
     return address
@@ -175,7 +181,9 @@ def _check_save(path):
     if path is None:
         return None
     if os.path.lexists(path):
-        raise UsageError(f"{path} already exists: fetch-page never writes over a file; name a new one")
+        raise UsageError(
+            f"{path} already exists: fetch-page never writes over a file; name a new one"
+        )
     folder = os.path.dirname(os.path.abspath(path))
     if not os.path.isdir(folder):
         raise UsageError(f"the folder for {path} does not exist: make it first, or name another")
@@ -195,7 +203,11 @@ def main(argv=None, clock=None):
         return stop.code
     if args.dry_run:
         if args.json:
-            print(json.dumps({"would_fetch": args.url, "would_save_to": args.save}, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"would_fetch": args.url, "would_save_to": args.save}, ensure_ascii=False
+                )
+            )
         else:
             print(f"would fetch: {args.url}")
             print(f"would save to: {args.save}" if args.save else "would save: nothing (no --save)")
@@ -212,7 +224,9 @@ def main(argv=None, clock=None):
         warning += " Nothing was saved."
     elif args.save and result["truncated"]:
         cap = PDF_CAP if result["kind"] == "pdf" else PAGE_CAP
-        warning = f"the body is over the cap of {cap} bytes, so it was cut short and nothing was saved."
+        warning = (
+            f"the body is over the cap of {cap} bytes, so it was cut short and nothing was saved."
+        )
         code = EXIT_TRUNCATED
     elif args.save:
         try:
@@ -292,7 +306,9 @@ def _get(url, timeout):
     except http.client.HTTPException as problem:
         raise Unreadable(f"the answer was not readable HTTP ({type(problem).__name__})") from None
     except OSError as problem:
-        raise Unanswered(f"the connection to {host} failed: {problem.strerror or problem}") from None
+        raise Unanswered(
+            f"the connection to {host} failed: {problem.strerror or problem}"
+        ) from None
 
 
 def _get_once(url, timeout):
@@ -344,7 +360,9 @@ def fetch(url, timeout, clock):
         if not location:
             return _cannot_tell(result, f"a {status} redirect with no address to go to")
         if hops == MAX_REDIRECTS:
-            return _cannot_tell(result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}")
+            return _cannot_tell(
+                result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}"
+            )
         following = urljoin(current, location)
         if urlsplit(following).scheme.lower() not in ("http", "https"):
             return _cannot_tell(result, f"a redirect to {following}, which is not http or https")
@@ -399,7 +417,7 @@ class SaveFailed(Exception):
 def _save(path, body):
     """Write body to path, which must not exist; never writes over a file."""
     try:
-        handle = open(path, "xb")
+        handle = open(path, "xb")  # noqa: SIM115 -- opened apart, so "exists" is told from a failed write
     except FileExistsError:
         raise SaveFailed(
             f"could not save to {path}: it already exists now (made while fetching), "
@@ -412,7 +430,9 @@ def _save(path, body):
             handle.write(body)
     except OSError as problem:
         os.remove(path)
-        raise SaveFailed(f"could not save to {path}: {problem.strerror}; nothing was left") from None
+        raise SaveFailed(
+            f"could not save to {path}: {problem.strerror}; nothing was left"
+        ) from None
 
 
 def _shown(value):

@@ -2,6 +2,7 @@
 
 import json
 import ssl
+from typing import ClassVar
 
 import pytest
 
@@ -23,7 +24,7 @@ def test_a_refused_connection_is_unreachable(fetch):
 
 def test_a_name_that_does_not_resolve_is_unreachable(fetch, network_guard):
     network_guard.expect("nowhere.example.invalid")
-    code, result, err = result_of(fetch, "https://nowhere.example.invalid/page")
+    code, result, _err = result_of(fetch, "https://nowhere.example.invalid/page")
     assert (code, result["verdict"]) == (5, "unreachable")
     assert "nowhere.example.invalid" in result["detail"] and "does not resolve" in result["detail"]
 
@@ -31,7 +32,7 @@ def test_a_name_that_does_not_resolve_is_unreachable(fetch, network_guard):
 def test_a_site_that_never_answers_is_unreachable_after_the_timeout(fetch):
     sock, address = silent_address()
     try:
-        code, result, err = result_of(fetch, address, "--timeout", "0.2")
+        code, result, _err = result_of(fetch, address, "--timeout", "0.2")
     finally:
         sock.close()
     assert (code, result["verdict"]) == (5, "unreachable")
@@ -60,7 +61,7 @@ def test_an_answer_that_is_not_http_is_could_not_tell(fetch):
 
 
 class FakeHTTPS:
-    made = []
+    made: ClassVar[list] = []
 
     def __init__(self, host, port, timeout, context):
         FakeHTTPS.made.append({"host": host, "port": port, "timeout": timeout, "context": context})
@@ -75,7 +76,7 @@ class FakeHTTPS:
 def test_https_checks_the_certificate_and_a_failure_is_could_not_tell(fetch, monkeypatch):
     FakeHTTPS.made = []
     monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", FakeHTTPS)
-    code, result, err = result_of(fetch, "https://secure.example.test/p", "--timeout", "7")
+    code, result, _err = result_of(fetch, "https://secure.example.test/p", "--timeout", "7")
     made = FakeHTTPS.made[0]
     assert (made["host"], made["port"], made["timeout"]) == ("secure.example.test", None, 7.0)
     assert made["context"].verify_mode == ssl.CERT_REQUIRED and made["context"].check_hostname
@@ -91,7 +92,9 @@ def test_https_checks_the_certificate_and_a_failure_is_could_not_tell(fetch, mon
         (OSError(51, "Network is unreachable"), "Network is unreachable"),
     ],
 )
-def test_other_connection_failures_are_unreachable_in_plain_words(fetch, monkeypatch, problem, words):
+def test_other_connection_failures_are_unreachable_in_plain_words(
+    fetch, monkeypatch, problem, words
+):
     class Failing(FakeHTTPS):
         def request(self, *args, **kwargs):
             raise problem
