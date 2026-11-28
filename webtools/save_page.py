@@ -21,7 +21,7 @@ what it writes:
   an HTML page  DIR/NAME.html, exactly as fetched, and TEXTDIR/NAME.html.txt: a header (url,
                 final_url, fetched_at, title, status, scope, author, words), a blank line, then
                 the text as page-text gives it (the article where the page marks one)
-  a PDF         DIR/NAME.pdf; its text is left to sources-to-text
+  a PDF         DIR/NAME.pdf, and no text file: make its text with a PDF tool
   anything else nothing, in either folder
 
 It never writes over a file: any NAME.* in either folder blocks NAME. Nothing is left
@@ -171,7 +171,11 @@ def save_one(url, name, into, text_into, timeout, clock):
             _write_new(pdf_path, body)
         except WriteFailed as problem:
             return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
-        return Outcome(0, f"saved {pdf_path} (a PDF: its text is left to sources-to-text)", True)
+        return Outcome(
+            0,
+            f"saved {pdf_path} (a PDF: no text file is written for it; make its text with a PDF tool)",
+            True,
+        )
     if result["kind"] != "html":
         why = (
             "the answer is neither a web page nor a PDF "

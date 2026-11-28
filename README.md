@@ -189,7 +189,7 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 | What came back | What it writes |
 |---|---|
 | An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`), a blank line, then the text as `page-text` gives it |
-| An `ok` PDF | `DIR/NAME.pdf`; its text is left to another tool (it says so) |
+| An `ok` PDF | `DIR/NAME.pdf`, and no text file (it says so): make its text with a PDF tool |
 | An `ok` answer that is neither (an image, plain text) | Nothing |
 | Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
 

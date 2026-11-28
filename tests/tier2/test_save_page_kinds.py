@@ -22,7 +22,10 @@ def test_a_pdf_is_saved_as_name_pdf_with_its_text_left_to_sources_to_text(save, 
     assert (code, err) == (0, "")
     assert (sources / "report.pdf").read_bytes() == b"%PDF-1.7\nfake"
     assert everything(sources) == ["report.pdf", "text"]
-    assert out == f"saved {sources / 'report.pdf'} (a PDF: its text is left to sources-to-text)\n"
+    assert (
+        out
+        == f"saved {sources / 'report.pdf'} (a PDF: no text file is written for it; make its text with a PDF tool)\n"
+    )
 
 
 def test_an_ok_answer_that_is_neither_html_nor_pdf_is_not_saved(save, site, folders):
