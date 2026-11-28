@@ -138,9 +138,12 @@ redirect the output where you want it.
 | `--whole` | The whole page, even when it marks an article. |
 | `--url URL` | The page's address for the header (else its `<link rel="canonical">`, else `og:url`). |
 
-- **The article** is the first `<article>` with any text, else the first `<main>`, else the first
-  element with `role="main"`. With none, it gives the whole page. The header's `scope` says which:
-  `article` or `whole page`. It does not guess where an unmarked article is.
+- **The page's own article** is found by its headline, the first `h1` that is reading matter. The
+  innermost `<article>`, `<main>` or `role="main"` element holding it is taken. With no headline:
+  the first `<main>` (or `role="main"`), else the `<article>` with the most words. With none, it
+  gives the whole page. The header's `scope` says which: `article`, `main` or `whole page`. So a
+  page whose related-story cards are `<article>` elements still gives its story. It does not guess
+  where an unmarked article is.
 - **Left out:** scripts, styles, menus (`nav`), `aside`, forms, buttons, frames, `svg`, anything
   `hidden` or `aria-hidden`, and the site's `header` and `footer` (but a `header` or `footer`
   inside the article is kept, for its headline or byline).
@@ -199,6 +202,10 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
+- **Perhaps misread.** Sometimes the part taken has fewer than 100 words but the whole page has at
+  least 100, and three times as many. Then the page is saved, the warning gives both counts, and
+  it exits 11, so a page the tool may have misread is told apart from a JavaScript page.
+  `page-text --whole` gives the whole page.
 - **`--from FILE`** saves many pages in one run. The file has one `URL NAME` pair to a line, with
   blank lines and `#` comments skipped. The run goes on past a page it cannot get or a line that is
   not a pair, says what became of each, and ends with a tally.
@@ -285,6 +292,7 @@ For one page:
 | 3, 4, 5, 6, 7, 8 | Not saved: refused, broken, unreachable, could not tell (or neither a page nor a PDF), later, over the cap, as for `fetch-page` | Save the page from a browser if it is needed. |
 | 9 | Could not write; nothing was left | Read the message (no room, no permission). |
 | 10 | Saved, but under 100 words of text | Check it; save it from a browser if the text is missing. |
+| 11 | Saved, but perhaps misread: the part taken is short and the whole page is not | Check it; `page-text --whole` gives the whole page. |
 | 130 | Stopped with Ctrl-C | |
 
 With `--from`: 0 when every page was saved, 1 when any page was not or a line was not a
@@ -297,7 +305,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (279 tests, about 3 seconds) needs no network: every fetch is from a test server on
+The suite (291 tests, about 3 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -335,6 +343,11 @@ Python 3.9.6: all four as expected, https certificates checked.
 
 - 28 November 2026: `fetch-page` and `page-text` first released.
 - 28 November 2026: `save-page` added, for one page or a list (`--from`).
+- 28 November 2026: `page-text` now takes the page's own article, found by its headline, not the
+  first `<article>`; `scope` can now also be `main`. On a page whose related-story cards are
+  `<article>` elements, it gives the story, where it used to give a card.
+- 28 November 2026: `save-page` exits 11 for a page perhaps misread (the part taken short, the whole
+  page not), apart from 10 for a page short throughout.
 
 ## Contributing
 
