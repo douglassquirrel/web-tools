@@ -6,7 +6,8 @@ plainly what came back: the page, a refusal (a bot check or a sign-in page, even
 looking like a page), a missing page, or no answer, and can save the page exactly as it came.
 `page-text` reads a saved HTML file and gives its readable text: the article where the page marks
 one, without menus, adverts and footers, in plain text for people or as typed blocks in JSON for
-programs.
+programs. `save-page` does both at once, for one page or a list of them: it keeps each page as a
+source, with its text in a file beside it, and saves nothing for a page it cannot get.
 
 ## Requirements
 
@@ -175,10 +176,78 @@ $ page-text story.html --json
 {"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true}]}
 ```
 
+### save-page
+
+```
+save-page URL --name NAME --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]
+save-page --from FILE --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]
+```
+
+Keeps a web page as a source, with its text beside it, by doing what `fetch-page --save` and
+`page-text` do, in one step. The folders and names come only from the command line.
+
+| What came back | What it writes |
+|---|---|
+| An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`), a blank line, then the text as `page-text` gives it |
+| An `ok` PDF | `DIR/NAME.pdf`; its text is left to another tool (it says so) |
+| An `ok` answer that is neither (an image, plain text) | Nothing |
+| Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
+
+- **It never writes over a file.** Any `NAME.*` in either folder blocks `NAME` (`notes.pdf` blocks
+  a new `notes.html`). `NAME` is a plain file name: no `/`, not starting with `.`.
+- **Nothing is left half-done.** If the text file cannot be written, the `.html` is removed again.
+- **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
+  may build its text with JavaScript, which these tools do not run. Check it, and save it from a
+  browser if the text is missing.
+- **`--from FILE`** saves many pages in one run. The file has one `URL NAME` pair to a line, with
+  blank lines and `#` comments skipped. The run goes on past a page it cannot get or a line that is
+  not a pair, says what became of each, and ends with a tally.
+- **`--dry-run`** says what it would fetch and write, and what it would refuse, and fetches nothing.
+
+Against the same invented page, in a folder with `sources/text/` made:
+
+```console
+$ save-page http://127.0.0.1:8765/story.html --name harbour-1 --into sources --text-into sources/text
+save-page: harbour-1 has only 20 words of text: the page may build its text with JavaScript. Check it, and save it from a browser if the text is missing.
+saved sources/harbour-1.html and sources/text/harbour-1.html.txt (article, 20 words)
+
+$ cat sources/text/harbour-1.html.txt
+url: http://127.0.0.1:8765/story.html
+final_url: http://127.0.0.1:8765/story.html
+fetched_at: 2026-11-28T10:50:15Z
+title: Harbour reopens | Example Gazette
+status: 200
+scope: article
+author: Sam Reporter
+words: 20
+
+# Harbour reopens
+
+The harbour reopened on Monday, the council said.
+
+## What changes
+
+- Ferries run hourly
+
+- Parking is free until March
+
+$ cat list.txt
+# sources for chapter 3
+http://127.0.0.1:8765/story.html harbour
+http://127.0.0.1:8765/gone.html missing
+
+$ save-page --from list.txt --into sources --text-into sources/text
+saved sources/harbour.html and sources/text/harbour.html.txt (article, 20 words); short text: check it in a browser
+not saved missing: broken (HTTP 404). Nothing was saved; save it from a browser if it is needed.
+saved 1 of 2 (1 with short text); not saved 1: broken 1
+```
+
+(The first exits 10, for the short text; the list exits 1, since one page was not saved.)
+
 ## Errors and exit codes
 
 Every failure is one plain line on standard error starting with the command's name, and an exit
-code of its own. Neither command ever prints a Python traceback.
+code of its own. No command ever prints a Python traceback.
 
 ### fetch-page
 
@@ -205,6 +274,22 @@ code of its own. Neither command ever prints a Python traceback.
 | 4 | The file is not HTML: it says what it seems to be (a PDF, an image, a zip file, binary data, plain text, empty) | Give it an HTML file. |
 | 130 | Stopped with Ctrl-C | |
 
+### save-page
+
+For one page:
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | Saved | |
+| 2 | Usage error, nothing fetched: a `NAME.*` that exists in either folder (named), a name that is not a plain file name, a folder that does not exist, not one http(s) address | Choose another name, or correct the command. |
+| 3, 4, 5, 6, 7, 8 | Not saved: refused, broken, unreachable, could not tell (or neither a page nor a PDF), later, over the cap, as for `fetch-page` | Save the page from a browser if it is needed. |
+| 9 | Could not write; nothing was left | Read the message (no room, no permission). |
+| 10 | Saved, but under 100 words of text | Check it; save it from a browser if the text is missing. |
+| 130 | Stopped with Ctrl-C | |
+
+With `--from`: 0 when every page was saved, 1 when any page was not or a line was not a
+`URL NAME` pair (the tally says which), 2 for a usage error.
+
 ## Testing
 
 ```sh
@@ -212,7 +297,7 @@ code of its own. Neither command ever prints a Python traceback.
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (226 tests, about 2 seconds) needs no network: every fetch is from a test server on
+The suite (279 tests, about 3 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -228,11 +313,13 @@ From an empty scratch folder, with `WT` set to the folder you cloned into:
 "$WT/fetch-page" https://example.com/
 "$WT/fetch-page" https://example.com/ --save example.html
 "$WT/page-text" example.html --url https://example.com/
+mkdir text && "$WT/save-page" https://example.com/ --name example-kept --into . --text-into text
 ```
 
-Expect `verdict: ok`, `title: Example Domain`, exit 0 each time, and a saved file the size
-`fetch-page` reported. Done on 28 November 2026 under the Mac's own Python 3.9.6: all three as
-expected, https certificates checked.
+Expect `verdict: ok`, `title: Example Domain`, exit 0 for the first three, and a saved file the
+size `fetch-page` reported. The last saves `example-kept.html` and `text/example-kept.html.txt` and
+exits 10, since example.com has only about 25 words. Done on 28 November 2026 under the Mac's own
+Python 3.9.6: all four as expected, https certificates checked.
 
 ## Known limitations and non-goals
 
@@ -247,6 +334,7 @@ expected, https certificates checked.
 ## Notes for users
 
 - 28 November 2026: `fetch-page` and `page-text` first released.
+- 28 November 2026: `save-page` added, for one page or a list (`--from`).
 
 ## Contributing
 
