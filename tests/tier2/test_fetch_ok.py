@@ -84,3 +84,11 @@ def test_a_title_with_non_ascii_and_markup_characters_comes_through_as_data(fetc
     site.routes["/"] = page(title=title)
     code, out, _ = fetch(site.url("/"), "--json")
     assert json.loads(out)["title"] == 'Café </script> "quotes" $HOME \\ back'
+
+
+def test_an_html_page_with_no_title_has_a_null_title_as_page_text_does(fetch, site):
+    from tests.site import Answer
+
+    site.routes["/"] = Answer(200, b"<html><body><p>No title here.</p></body></html>")
+    code, out, _ = fetch(site.url("/"), "--json")
+    assert (code, json.loads(out)["title"]) == (0, None)

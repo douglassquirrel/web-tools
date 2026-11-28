@@ -352,7 +352,7 @@ def fetch(url, timeout, clock):
         hops += 1
     content_type = headers.get("content-type", "")
     kind = kind_of(content_type, body[:SNIFF])
-    title = read_page(body, content_type).title if kind == "html" else None
+    title = (read_page(body, content_type).title or None) if kind == "html" else None
     verdict, refused_by = classify(status, headers, current, kind, body, title)
     result.update(
         verdict=verdict,

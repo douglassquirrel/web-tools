@@ -1,4 +1,7 @@
-"""Reading an HTML page: its kind, its character set, its title (shared by the commands)."""
+"""Reading an HTML page: its kind, its character set, its title and its blocks of text.
+
+Shared by fetch-page (the kind and the title) and page-text (everything).
+"""
 
 import codecs
 import re
@@ -9,6 +12,27 @@ TYPE_CHARSET = re.compile(r"charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNOR
 HTML_START = (b"<!doctype html", b"<html", b"<head", b"<body")
 # As browsers do: a page labelled Latin-1 or ASCII is read as Windows-1252.
 BROWSER_NAMES = {"latin_1": "cp1252", "iso8859-1": "cp1252", "ascii": "cp1252"}
+
+# Never reading matter, wherever they are.
+SKIPPED = {
+    "head", "script", "style", "noscript", "template", "svg", "math", "nav", "aside", "form",
+    "button", "iframe", "select", "textarea", "object", "canvas", "dialog",
+}
+# The site's own header and footer: left out, except inside the article (a headline, a byline).
+SITE_PARTS = {"header", "footer"}
+VOID = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
+    "source", "track", "wbr",
+}
+HEADINGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6}
+# Where one block of text ends and the next begins.
+BOUNDARIES = {
+    "address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details",
+    "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "header",
+    "hr", "html", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody",
+    "td", "tfoot", "th", "thead", "tr", "ul",
+} | set(HEADINGS)
+CONTAINERS = ("article", "main", "role-main")
 
 
 def kind_of(content_type, first_bytes):
@@ -54,53 +78,220 @@ def tidy(text):
     return " ".join(text.split())
 
 
+class Block:
+    def __init__(self, kind, level, text, links, inside):
+        self.kind = kind  # "heading", "paragraph", "list item" or "quote"
+        self.level = level  # 1 to 6 for a heading, else None
+        self.text = text
+        self.links = links  # [{"text": ..., "href": ...}]
+        self.inside = inside  # {"article": id or None, "main": ..., "role-main": ...}
+        self.in_article = False
+
+
 class Page:
     def __init__(self):
         self.title = ""
         self.og_title = ""
         self.first_h1 = ""
+        self.author = ""
+        self.canonical = ""
+        self.og_url = ""
+        self.blocks = []
+        self.has_article = False
+
+
+class _Open:
+    """An element still open: its tag, whether it starts a skipped stretch, what it contains."""
+
+    def __init__(self, tag, skips, container):
+        self.tag = tag
+        self.skips = skips
+        self.container = container  # "article", "main", "role-main" or None
+        self.number = None
 
 
 class _Reader(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.page = Page()
-        self.svg_depth = 0
+        self.open = []
+        self.skipping = 0
+        self.counts = dict.fromkeys(CONTAINERS, 0)
+        self.parts = []
+        self.links = []
+        self.link = None
         self.title_parts = None
         self.title_done = False
         self.h1_parts = None
         self.h1_done = False
 
+    # -- what is open ---------------------------------------------------------------------------
+
+    def _is_open(self, tag):
+        return any(element.tag == tag for element in self.open)
+
+    def _in_svg(self):
+        return self._is_open("svg")
+
+    def _in_container(self):
+        return any(element.container for element in self.open)
+
+    def _push(self, tag, attrs):
+        hidden = "hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true"
+        site_part = tag in SITE_PARTS and not self._in_container()
+        skips = tag in SKIPPED or hidden or site_part
+        container = None
+        if tag in ("article", "main"):
+            container = tag
+        elif attrs.get("role", "").lower() == "main":
+            container = "role-main"
+        element = _Open(tag, skips, container)
+        if container:
+            element.number = self.counts[container]
+            self.counts[container] += 1
+        self.open.append(element)
+        if skips:
+            self.skipping += 1
+
+    def _pop_to(self, tag):
+        """Close everything up to and including the last open `tag` (which must be open)."""
+        while True:
+            element = self.open.pop()
+            if element.skips:
+                self.skipping -= 1
+            if element.tag == tag:
+                return
+
+    def _close_implied(self, tag):
+        """A new block (tag) closes an open <p>; a new <li> closes the open <li> of its list."""
+        for element in reversed(self.open):
+            if element.tag == "p":
+                self._flush()
+                self._pop_to("p")
+                break
+            if element.tag in BOUNDARIES:
+                break
+        if tag == "li":
+            for element in reversed(self.open):
+                if element.tag == "li":
+                    self._flush()
+                    self._pop_to("li")
+                    break
+                if element.tag in ("ul", "ol"):
+                    break
+
+    # -- blocks -----------------------------------------------------------------------------------
+
+    def _kind(self):
+        level = None
+        for element in self.open:
+            if element.tag in HEADINGS:
+                level = HEADINGS[element.tag]
+        if level:
+            return "heading", level
+        if self._is_open("blockquote"):
+            return "quote", None
+        if self._is_open("li"):
+            return "list item", None
+        return "paragraph", None
+
+    def _inside(self):
+        inside = dict.fromkeys(CONTAINERS)
+        for element in self.open:
+            if element.container and inside[element.container] is None:
+                inside[element.container] = element.number
+        return inside
+
+    def _flush(self):
+        if self.link is not None and self.link["parts"]:
+            self._end_link()
+            self.link = {"href": self.link_href, "parts": []}
+        text = tidy("".join(self.parts))
+        if text:
+            kind, level = self.kind_at_start
+            self.page.blocks.append(Block(kind, level, text, self.links, self.inside_at_start))
+        self.parts = []
+        self.links = []
+
+    def _end_link(self):
+        text = tidy("".join(self.link["parts"]))
+        if text:
+            self.links.append({"text": text, "href": self.link["href"]})
+
+    # -- the parser's calls -------------------------------------------------------------------
+
     def handle_starttag(self, tag, attrs):
-        attrs = {k: (v or "") for k, v in attrs}
-        if tag == "svg":
-            self.svg_depth += 1
-        elif self.svg_depth:
+        attrs = {k.lower(): (v or "") for k, v in attrs}
+        self._read_head(tag, attrs)
+        if tag in BOUNDARIES:
+            self._close_implied(tag)
+            self._flush()
+        if tag == "br" and not self.skipping:
+            self._text(" ")
+        if tag == "a" and not self.skipping:
+            self.link_href = attrs.get("href", "")
+            self.link = {"href": self.link_href, "parts": []}
+        if tag in VOID:
             return
-        elif tag == "title" and not self.title_done:
-            self.title_parts = []
-        elif tag == "h1" and not self.h1_done:
+        self._push(tag, attrs)
+        if tag == "h1" and not self.h1_done and not self.skipping:
             self.h1_parts = []
-        elif tag == "meta" and attrs.get("property", "").lower() == "og:title":
-            self.page.og_title = self.page.og_title or tidy(attrs.get("content", ""))
 
     def handle_endtag(self, tag):
-        if tag == "svg" and self.svg_depth:
-            self.svg_depth -= 1
-        elif tag == "title" and self.title_parts is not None:
+        if tag == "title" and self.title_parts is not None:
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
-        elif tag == "h1" and self.h1_parts is not None:
+        if tag == "h1" and self.h1_parts is not None:
             self.page.first_h1 = tidy("".join(self.h1_parts))
             self.h1_parts = None
             self.h1_done = True
+        if tag == "a" and self.link is not None:
+            self._end_link()
+            self.link = None
+        if not self._is_open(tag):
+            return
+        if tag in BOUNDARIES:
+            self._flush()
+        self._pop_to(tag)
 
     def handle_data(self, data):
         if self.title_parts is not None:
             self.title_parts.append(data)
+        if self.skipping:
+            return
         if self.h1_parts is not None:
             self.h1_parts.append(data)
+        self._text(data)
+
+    def _text(self, data):
+        if not self.parts:
+            self.kind_at_start = self._kind()
+            self.inside_at_start = self._inside()
+        self.parts.append(data)
+        if self.link is not None:
+            self.link["parts"].append(data)
+
+    def _read_head(self, tag, attrs):
+        """The title, the author and the address, wherever their tags are."""
+        if tag == "title" and not self.title_done and not self._in_svg():
+            self.title_parts = []
+        elif tag == "meta":
+            name = attrs.get("name", "").lower()
+            prop = attrs.get("property", "").lower()
+            content = tidy(attrs.get("content", ""))
+            if prop == "og:title" and not self.page.og_title:
+                self.page.og_title = content
+            elif prop == "og:url" and not self.page.og_url:
+                self.page.og_url = content
+            elif name == "author" and not self.page.author:
+                self.page.author = content
+        elif tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
+            self.page.canonical = self.page.canonical or attrs.get("href", "").strip()
+
+    def close(self):
+        super().close()
+        self._flush()
 
 
 def read_page(body, content_type=""):
@@ -111,3 +302,21 @@ def read_page(body, content_type=""):
     page = reader.page
     page.title = page.title or page.og_title or page.first_h1
     return page
+
+
+def choose(page, whole=False):
+    """('article' or 'whole page', the blocks), marking each block's in_article.
+
+    The article is the first <article> with text, else the first <main> with text, else the
+    first element with role="main" with text; with none, or with whole=True, the whole page.
+    """
+    for container in CONTAINERS:
+        numbers = [b.inside[container] for b in page.blocks if b.inside[container] is not None]
+        if numbers:
+            first = min(numbers)
+            for block in page.blocks:
+                block.in_article = block.inside[container] == first
+            if whole:
+                return "whole page", list(page.blocks)
+            return "article", [b for b in page.blocks if b.in_article]
+    return "whole page", list(page.blocks)

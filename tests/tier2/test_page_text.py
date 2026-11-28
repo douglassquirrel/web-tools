@@ -1,0 +1,266 @@
+"""page-text: the command (PLAN.md, "page-text")."""
+
+import json
+import os
+import subprocess
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+from webtools import page_text
+
+COMMAND = Path(__file__).resolve().parents[2] / "page-text"
+MAC_PATH = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/tmp")}
+
+STORY = """<!DOCTYPE html><html><head><title>The story | Example News</title>
+<meta name="author" content="Ann Writer">
+<link rel="canonical" href="https://news.example.test/story">
+</head><body>
+<header><p>Example News</p></header>
+<nav><ul><li><a href="/">Home</a></li><li><a href="/world">World</a></li></ul></nav>
+<div class="advert"><p>Buy a boat today.</p></div>
+<article>
+<h1>The story</h1>
+<p>It began with <a href="https://source.example.test/report">a report</a>.</p>
+<h2>What happened</h2>
+<ul><li>First thing</li><li>Second thing</li></ul>
+<h3>Said</h3>
+<blockquote><p>We did not expect it.</p></blockquote>
+</article>
+<footer><p>Copyright Example News.</p></footer>
+</body></html>"""
+
+
+@pytest.fixture
+def run(capsys):
+    def run(*argv):
+        code = page_text.main([str(a) for a in argv])
+        out, err = capsys.readouterr()
+        return code, out, err
+
+    return run
+
+
+@pytest.fixture
+def story(tmp_path):
+    path = tmp_path / "story.html"
+    path.write_text(STORY, encoding="utf-8")
+    return path
+
+
+def test_a_page_with_an_article_gives_the_header_and_the_article_text(run, story):
+    code, out, err = run(story)
+    assert (code, err) == (0, "")
+    assert out == (
+        "url: https://news.example.test/story\n"
+        "title: The story | Example News\n"
+        "author: Ann Writer\n"
+        "scope: article\n"
+        "\n"
+        "# The story\n"
+        "\n"
+        "It began with a report.\n"
+        "\n"
+        "## What happened\n"
+        "\n"
+        "- First thing\n"
+        "\n"
+        "- Second thing\n"
+        "\n"
+        "### Said\n"
+        "\n"
+        "> We did not expect it.\n"
+    )
+
+
+def test_whole_keeps_the_menu_the_advert_and_says_whole_page(run, story):
+    code, out, _ = run(story, "--whole")
+    assert code == 0
+    assert "scope: whole page\n" in out
+    assert "Buy a boat today." in out
+    assert "# The story" in out
+    assert "Home" not in out  # the menu is still not reading matter
+
+
+def test_a_page_with_no_article_gives_the_whole_page_and_says_so(run, tmp_path):
+    path = tmp_path / "plain.html"
+    path.write_text("<html><body><h1>Notes</h1><p>One.</p></body></html>", encoding="utf-8")
+    code, out, _ = run(path)
+    assert out == "url: \ntitle: Notes\nauthor: \nscope: whole page\n\n# Notes\n\nOne.\n"
+
+
+def test_the_url_flag_wins_over_the_canonical_link(run, story):
+    _, out, _ = run(story, "--url", "https://given.example.test/x")
+    assert out.startswith("url: https://given.example.test/x\n")
+
+
+def test_og_url_is_the_address_when_there_is_no_canonical_link(run, tmp_path):
+    path = tmp_path / "og.html"
+    path.write_text(
+        "<head><meta property='og:url' content='https://og.example.test/p'></head><p>x</p>",
+        encoding="utf-8",
+    )
+    _, out, _ = run(path)
+    assert out.startswith("url: https://og.example.test/p\n")
+
+
+def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
+    code, out, _ = run(story, "--json")
+    result = json.loads(out)
+    assert code == 0
+    assert {k: result[k] for k in ("url", "title", "author", "scope")} == {
+        "url": "https://news.example.test/story",
+        "title": "The story | Example News",
+        "author": "Ann Writer",
+        "scope": "article",
+    }
+    assert result["blocks"][:2] == [
+        {"kind": "heading", "level": 1, "text": "The story", "links": [], "in_article": True},
+        {
+            "kind": "paragraph",
+            "text": "It began with a report.",
+            "links": [{"text": "a report", "href": "https://source.example.test/report"}],
+            "in_article": True,
+        },
+    ]
+    assert [b["kind"] for b in result["blocks"]] == [
+        "heading", "paragraph", "heading", "list item", "list item", "heading", "quote",
+    ]
+
+
+def test_json_with_whole_marks_what_is_outside_the_article(run, story):
+    _, out, _ = run(story, "--json", "--whole")
+    blocks = json.loads(out)["blocks"]
+    assert blocks[0] == {
+        "kind": "paragraph", "text": "Buy a boat today.", "links": [], "in_article": False,
+    }
+    assert json.loads(out)["scope"] == "whole page"
+
+
+def test_json_holds_the_same_text_as_the_plain_output_block_for_block(run, story):
+    _, plain, _ = run(story)
+    _, out, _ = run(story, "--json")
+    blocks = json.loads(out)["blocks"]
+    marks = {"heading": None, "list item": "- ", "quote": "> ", "paragraph": ""}
+    rendered = [
+        ("#" * b["level"] + " " if b["kind"] == "heading" else marks[b["kind"]]) + b["text"]
+        for b in blocks
+    ]
+    assert plain.split("\n\n", 1)[1].rstrip("\n").split("\n\n") == rendered
+
+
+def test_no_author_and_no_address_are_null_in_json(run, tmp_path):
+    path = tmp_path / "bare.html"
+    path.write_text("<p>Just this.</p>", encoding="utf-8")
+    result = json.loads(run(path, "--json")[1])
+    assert (result["url"], result["title"], result["author"]) == (None, None, None)
+
+
+def test_a_latin1_page_declared_in_its_meta_tag_is_read(run, tmp_path):
+    path = tmp_path / "latin.html"
+    path.write_bytes(b'<meta charset="ISO-8859-1"><p>Caf\xe9 cr\xe8me</p>')
+    assert run(path)[1].endswith("Café crème\n")
+
+
+def test_bytes_that_are_not_utf8_still_give_text(run, tmp_path):
+    path = tmp_path / "bad.html"
+    path.write_bytes(b"<p>Good \xff\xfe bytes</p>")
+    code, out, _ = run(path)
+    assert code == 0
+    assert out.endswith("Good �� bytes\n")
+
+
+def test_a_file_name_with_spaces_quotes_and_decomposed_accents_is_read(run, tmp_path):
+    name = unicodedata.normalize("NFD", "café \"it's\" $x.html")
+    path = tmp_path / name
+    path.write_text("<p>Named.</p>", encoding="utf-8")
+    assert run(path)[1].endswith("Named.\n")
+
+
+def test_a_file_that_is_not_there_is_refused(run, tmp_path):
+    code, out, err = run(tmp_path / "missing.html")
+    assert (code, out) == (3, "")
+    assert err == f"page-text: {tmp_path / 'missing.html'} is not there: check the name.\n"
+
+
+def test_a_folder_is_refused(run, tmp_path):
+    code, _, err = run(tmp_path)
+    assert code == 3
+    assert "is a folder" in err
+
+
+def test_a_file_that_cannot_be_read_is_refused(run, tmp_path):
+    path = tmp_path / "locked.html"
+    path.write_text("<p>x</p>", encoding="utf-8")
+    os.chmod(path, 0)
+    try:
+        code, _, err = run(path)
+    finally:
+        os.chmod(path, 0o600)
+    assert code == 3
+    assert "cannot be read" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize(
+    "content, seems",
+    [
+        (b"%PDF-1.7\n...", "a PDF"),
+        (b"\x89PNG\r\n\x1a\n...", "an image"),
+        (b"\xff\xd8\xff\xe0...", "an image"),
+        (b"GIF89a...", "an image"),
+        (b"PK\x03\x04...", "a zip file (an epub, or a Word file, perhaps)"),
+        (b"some\x00binary", "binary data"),
+        (b"Just some plain words, no markup at all.", "plain text"),
+        (b"", "empty"),
+    ],
+)
+def test_a_file_that_is_not_html_is_refused_saying_what_it_seems_to_be(run, tmp_path, content, seems):
+    path = tmp_path / "thing.html"
+    path.write_bytes(content)
+    code, out, err = run(path)
+    assert (code, out) == (4, "")
+    assert err == f"page-text: {path} seems to be {seems}; page-text reads HTML only.\n"
+
+
+def test_no_file_is_a_usage_error(run):
+    code, _, err = run()
+    assert code == 2
+    assert "usage: page-text" in err
+
+
+def test_help_explains_the_output_and_exit_codes(run):
+    code, out, _ = run("--help")
+    assert code == 0
+    for words in ["--whole", "--json", "--url", "article", "whole page", "  3 ", "  4 "]:
+        assert words in out
+
+
+def test_stopping_with_control_c_is_a_plain_message(run, story, monkeypatch):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(page_text, "read_page", interrupted)
+    code, _, err = run(story)
+    assert (code, err) == (130, "page-text: stopped.\n")
+
+
+def program(*argv, cwd):
+    return subprocess.run(
+        [str(COMMAND), *map(str, argv)],
+        cwd=cwd, env=MAC_PATH, capture_output=True, text=True, timeout=30, check=False,
+    )
+
+
+def test_the_command_runs_under_the_macs_own_python_from_any_folder(story, tmp_path):
+    done = program(story, cwd=tmp_path)
+    assert done.returncode == 0
+    assert "# The story" in done.stdout
+
+
+def test_the_command_refuses_a_pdf_without_a_traceback(tmp_path):
+    path = tmp_path / "r.pdf"
+    path.write_bytes(b"%PDF-1.4")
+    done = program(path, cwd=tmp_path)
+    assert done.returncode == 4
+    assert "seems to be a PDF" in done.stderr and "Traceback" not in done.stderr
