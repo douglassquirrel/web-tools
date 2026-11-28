@@ -31,8 +31,9 @@ output:
   with the most words. scope says which: "article", "main", or "whole page" when the page
   marks none (or with --whole).
   --json gives one object: url, title, author, scope, and blocks, each with kind (heading,
-  paragraph, list item, quote), level (headings only), text, links (text and href) and
-  in_article.
+  paragraph, list item, quote), level (headings only), text, links (text and href),
+  in_article, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
+  the run begins in text).
 
 It reads the file and nothing else: no request is made, and nothing is written.
 
@@ -113,7 +114,9 @@ def _as_json(block):
     data = {"kind": block.kind}
     if block.kind == "heading":
         data["level"] = block.level
-    data.update(text=block.text, links=block.links, in_article=block.in_article)
+    data.update(
+        text=block.text, links=block.links, in_article=block.in_article, styles=block.styles
+    )
     return data
 
 

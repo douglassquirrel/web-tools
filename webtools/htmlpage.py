@@ -51,6 +51,7 @@ VOID = {
     "track",
     "wbr",
 }
+BOLD = {"strong", "b"}
 HEADINGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6}
 # Where one block of text ends and the next begins.
 BOUNDARIES = {
@@ -138,6 +139,41 @@ def tidy(text):
     return " ".join(text.split())
 
 
+def _tidy_with_bold(parts):
+    """The tidied text of [(text, is_bold)] pieces, as tidy() gives it, and its bold runs.
+
+    The runs are [(text, start)], each a stretch of bold characters trimmed of space at its
+    ends, start being where it begins in the tidied text. A run of space takes the boldness of
+    its first character.
+    """
+    chars, flags = [], []
+    space, space_bold = False, False
+    for piece, is_bold in parts:
+        for ch in piece:
+            if ch.isspace():
+                space_bold = space_bold if space else is_bold  # the first space's boldness
+                space = True
+                continue
+            if space and chars:
+                chars.append(" ")
+                flags.append(space_bold)
+            space = False
+            chars.append(ch)
+            flags.append(is_bold)
+    text = "".join(chars)
+    runs = []
+    start = None
+    for i, flag in enumerate(flags + [False]):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            run = text[start:i]
+            lead = len(run) - len(run.lstrip(" "))
+            runs.append((run.strip(" "), start + lead))
+            start = None
+    return text, runs
+
+
 class Block:
     def __init__(self, kind, level, text, links, inside):
         self.kind = kind  # "heading", "paragraph", "list item" or "quote"
@@ -146,6 +182,7 @@ class Block:
         self.links = links  # [{"text": ..., "href": ...}]
         self.inside = inside  # the open containers, outermost first: (("main", 0), ("article", 2))
         self.in_article = False
+        self.styles = []
 
 
 class Page:
@@ -262,10 +299,12 @@ class _Reader(HTMLParser):
         if self.link is not None and self.link["parts"]:
             self._end_link()
             self.link = {"href": self.link_href, "parts": []}
-        text = tidy("".join(self.parts))
+        text, bold_runs = _tidy_with_bold(self.parts)
         if text:
             kind, level = self.kind_at_start
-            self.page.blocks.append(Block(kind, level, text, self.links, self.inside_at_start))
+            block = Block(kind, level, text, self.links, self.inside_at_start)
+            block.styles = [{"style": "bold", "text": t, "start": s} for t, s in bold_runs]
+            self.page.blocks.append(block)
         self.parts = []
         self.links = []
 
@@ -324,7 +363,7 @@ class _Reader(HTMLParser):
         if not self.parts:
             self.kind_at_start = self._kind()
             self.inside_at_start = self._inside()
-        self.parts.append(data)
+        self.parts.append((data, any(e.tag in BOLD for e in self.open)))
         if self.link is not None:
             self.link["parts"].append(data)
 

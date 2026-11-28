@@ -116,12 +116,20 @@ def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
         "scope": "article",
     }
     assert result["blocks"][:2] == [
-        {"kind": "heading", "level": 1, "text": "The story", "links": [], "in_article": True},
+        {
+            "kind": "heading",
+            "level": 1,
+            "text": "The story",
+            "links": [],
+            "in_article": True,
+            "styles": [],
+        },
         {
             "kind": "paragraph",
             "text": "It began with a report.",
             "links": [{"text": "a report", "href": "https://source.example.test/report"}],
             "in_article": True,
+            "styles": [],
         },
     ]
     assert [b["kind"] for b in result["blocks"]] == [
@@ -143,6 +151,7 @@ def test_json_with_whole_marks_what_is_outside_the_article(run, story):
         "text": "Buy a boat today.",
         "links": [],
         "in_article": False,
+        "styles": [],
     }
     assert json.loads(out)["scope"] == "whole page"
 
@@ -251,6 +260,7 @@ def test_help_explains_the_output_and_exit_codes(run):
         '"main"',
         '"whole page"',
         "headline",
+        "styles (bold runs",
         "  3 ",
         "  4 ",
     ]:
@@ -290,3 +300,21 @@ def test_the_command_refuses_a_pdf_without_a_traceback(tmp_path):
     done = program(path, cwd=tmp_path)
     assert done.returncode == 4
     assert "seems to be a PDF" in done.stderr and "Traceback" not in done.stderr
+
+
+def test_json_gives_each_blocks_bold_runs_and_plain_output_is_unchanged(run, tmp_path):
+    path = tmp_path / "talk.html"
+    path.write_text(
+        "<article><p><strong>Robin</strong>: Welcome back.</p>"
+        "<p>Editor's Note: <b>read this</b>.</p><p>No bold.</p></article>",
+        encoding="utf-8",
+    )
+    blocks = json.loads(run(path, "--json")[1])["blocks"]
+    assert [b["styles"] for b in blocks] == [
+        [{"style": "bold", "text": "Robin", "start": 0}],
+        [{"style": "bold", "text": "read this", "start": 15}],
+        [],
+    ]
+    assert run(path)[1].split("\n\n", 1)[1] == (
+        "Robin: Welcome back.\n\nEditor's Note: read this.\n\nNo bold.\n"
+    )
