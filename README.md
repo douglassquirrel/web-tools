@@ -155,8 +155,12 @@ redirect the output where you want it.
 The plain output is a header (`url`, `title`, `author`, `scope`), a blank line, then each block as
 a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
 its text. In `--json`, each block has `kind` (`heading`, `paragraph`, `list item`, `quote`),
-`level` (headings only), `text`, `links` (each `text` and `href`) and `in_article`; a missing
-`url`, `title` or `author` is `null`.
+`level` (headings only), `text`, `links` (each `text` and `href`), `in_article` and `styles`; a
+missing `url`, `title` or `author` is `null`. `styles` lists the block's bold runs (text in
+`<strong>` or `<b>`), each `{"style": "bold", "text": ..., "start": N}`, where `start` is where the
+run begins in `text`. So `<p><strong>Robin</strong>: Welcome back.</p>` gives
+`[{"style": "bold", "text": "Robin", "start": 0}]`. Two bold runs with only a plain space between
+them are listed as two. Only bold for now.
 
 ```console
 $ page-text story.html
@@ -176,7 +180,7 @@ The harbour reopened on Monday, the council said.
 - Parking is free until March
 
 $ page-text story.html --json
-{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true}]}
+{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "styles": []}]}
 ```
 
 ### save-page
@@ -305,7 +309,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (291 tests, about 3 seconds) needs no network: every fetch is from a test server on
+The suite (308 tests, about 4 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -348,6 +352,8 @@ Python 3.9.6: all four as expected, https certificates checked.
   `<article>` elements, it gives the story, where it used to give a card.
 - 28 November 2026: `save-page` exits 11 for a page perhaps misread (the part taken short, the whole
   page not), apart from 10 for a page short throughout.
+- 28 November 2026: `page-text --json` gives each block a `styles` list: its bold runs and where each
+  starts. The plain output is unchanged.
 
 ## Contributing
 
