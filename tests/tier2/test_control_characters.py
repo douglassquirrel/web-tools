@@ -101,3 +101,48 @@ def test_marks_that_ordinary_pages_in_hebrew_or_arabic_use_are_kept(tmp_path, ca
 def test_tabs_and_line_ends_are_still_spaces(tmp_path, capsys):
     _, out = read(tmp_path, capsys, "<p>one\ttwo\r\nthree\x0cfour\x85five</p>")
     assert "one two three four five" in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mark", ["\u2028", "\u2029"])
+def test_a_site_cannot_add_a_line_to_the_header_of_the_text_file(save, site, folders, mark):
+    sources, text = folders
+    to = f"/a{mark}words: 999"
+    site.routes["/p"] = redirect(to.encode().decode("latin-1"))
+    site.routes["/a%E2%80%A" + ("8" if mark == "\u2028" else "9") + "words:%20999"] = page(
+        text=WORDS
+    )
+    code, out, _ = save(site.url("/p"), "--name", "p", "--into", sources, "--text-into", text)
+    written = (text / "p.html.txt").read_text(encoding="utf-8")
+    assert code == 0
+    assert [line for line in written.splitlines() if line.startswith("words:")] == ["words: 150"]
+    assert mark not in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_shows_none(fetch, save, folders, tmp_path):
+    sources, text = folders
+    address = "http://news.example/\x9b2J\u202e"
+    _, out, _ = fetch(address, "--dry-run", "--if-none-match", '"a\x9b"')
+    assert (controls(out), "\u202e" in out) == ([], False)
+    into = ["--into", sources, "--text-into", text, "--dry-run"]
+    _, out, _ = save(address, "--name", "p", *into)
+    assert (controls(out), "\u202e" in out) == ([], False)
+    listing = tmp_path / "list.txt"
+    listing.write_text(f"{address} p\n", encoding="utf-8")
+    _, out, _ = save("--from", listing, *into)
+    assert (controls(out), "\u202e" in out) == ([], False)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_failure_nobody_foresaw_is_told_without_them(save, folders, tmp_path, monkeypatch):
+    from webtools import save_page
+
+    def fail(*_args):
+        raise RuntimeError(f"at{ESC}")
+
+    monkeypatch.setattr(save_page, "save_one", fail)
+    listing = tmp_path / "list.txt"
+    listing.write_text("http://news.example/a p\n")
+    _, out, _ = save("--from", listing, "--into", folders[0], "--text-into", folders[1])
+    assert (controls(out), "RuntimeError: at\ufffd[2J" in out) == ([], True)
