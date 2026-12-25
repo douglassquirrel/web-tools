@@ -9,7 +9,10 @@ markers = ["slow: needs real time (a real render, encode or speech); left out by
 
 [tool.coverage.run]
 branch = true
+omit = ["webtools/whole.py"]  # a copy, tested where it is from
 
 [tool.ruff]
 target-version = "py39"
 line-length = 100
+# A copy, kept as it came: linted and tested where it is from.
+extend-exclude = ["webtools/whole.py"]

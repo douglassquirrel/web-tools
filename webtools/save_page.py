@@ -9,8 +9,10 @@ from urllib.parse import urlsplit
 
 from webtools import fetch_page
 from webtools.htmlpage import choose, is_text, read_page, what_it_seems
+from webtools.newfile import write_new
 from webtools.output import held_ctrl_c
 from webtools.page_text import plain_text
+from webtools.whole import held_back
 
 EXIT_USAGE = 2
 EXIT_CANNOT_TELL = 6
@@ -101,21 +103,15 @@ class WriteFailed(Exception):
 
 
 def _write_new(path, data):
-    """Write a new file, never over one; WriteFailed if it cannot, leaving no part of it."""
+    """Write a new file, whole and never over one; WriteFailed if it cannot."""
     try:
-        handle = open(path, "xb")  # noqa: SIM115 -- opened apart, so "exists" is told from a failed write
+        write_new(path, data)
     except FileExistsError:
         raise WriteFailed(
             f"could not write {path}: it already exists (made while fetching), "
             "and save-page never writes over a file"
         ) from None
     except OSError as problem:
-        raise WriteFailed(f"could not write {path}: {problem.strerror}") from None
-    try:
-        with handle:
-            handle.write(data)
-    except OSError as problem:
-        os.remove(path)
         raise WriteFailed(f"could not write {path}: {problem.strerror}") from None
 
 
@@ -223,7 +219,7 @@ def save_one(url, name, into, text_into, timeout, clock):
     text, scope, words, page_words = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
-        with held_ctrl_c(f"; {page_path} and {text_path} were saved"):
+        with held_ctrl_c(f"; {page_path} and {text_path} were saved"), held_back():
             _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, str(problem))

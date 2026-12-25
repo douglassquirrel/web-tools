@@ -250,7 +250,10 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 
 - **It never writes over a file.** Any `NAME.*` in either folder blocks `NAME` (`notes.pdf` blocks
   a new `notes.html`). `NAME` is a plain file name: no `/`, not starting with `.`.
-- **Nothing is left half-done.** If the text file cannot be written, the `.html` is removed again.
+- **Nothing is left half-done.** A file gets its name only when it is whole. If the text file cannot be
+  written, the `.html` is removed again. A stop (Ctrl-C, or a `kill`) while the two are written takes
+  effect when both are there. Only a `kill -9`, or the machine going down, can leave a hidden
+  `.web-tools-part-...` file, which may be deleted, or in a rare moment a page without its text.
 - **A doubt is said.** What `fetch-page` gives in `detail` for an `ok` page (a redirect from https to http, a
   page whose end is not known) is added to the line that says what was saved.
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
@@ -366,7 +369,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (586 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (671 tests, about 8 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -464,6 +467,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   on `save-page`'s line.
 - 25 December 2026: safety: a page out on the web can no longer redirect `fetch-page` or `save-page` to a
   service on your own machine or a private network. An address there that you give yourself works as before.
+- 25 December 2026: a file being saved has its name only when it is whole, and a `kill` waits until it is, as
+  Ctrl-C did already: a stop could leave half a page under a source's name, which then counted as saved.
 - 25 December 2026: `page-text` reads a UTF-16 page with a byte-order mark, which it took for binary data.
 
 ## Contributing

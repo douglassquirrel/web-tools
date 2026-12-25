@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from tests.site import Answer, page
-from webtools import save_page
+from webtools import newfile, save_page
 
 COMMAND = Path(__file__).resolve().parents[2] / "save-page"
 MAC_PATH = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/tmp")}
@@ -121,7 +121,7 @@ def test_a_write_failing_part_way_leaves_no_part_of_the_file(save, site, folders
     def opener(path, mode):
         return FullDisk(open(path, mode))
 
-    monkeypatch.setattr(save_page, "open", opener, raising=False)
+    monkeypatch.setattr(newfile, "open", opener, raising=False)
     code, _out, err = save(site.url("/p"), "--name", "p", "--into", sources, "--text-into", text)
     assert code == 9 and "No space left on device" in err
     assert sorted(p.name for p in sources.iterdir()) == ["text"]

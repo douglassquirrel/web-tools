@@ -7,7 +7,7 @@ import signal
 import pytest
 
 from tests.site import Answer, page
-from webtools import fetch_page
+from webtools import fetch_page, newfile
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def test_a_save_that_fails_part_way_leaves_no_partial_file(fetch, site, tmp_path
     def opener(path, mode):
         return FullDisk(open(path, mode))
 
-    monkeypatch.setattr(fetch_page, "open", opener, raising=False)
+    monkeypatch.setattr(newfile, "open", opener, raising=False)
     code, _out, err = fetch(site.url("/p"), "--save", str(target))
     assert code == 9
     assert "No space left on device" in err

@@ -60,7 +60,6 @@ def save_one(save, site, folders):
     return save(site.url("/p"), "--name", "p", "--into", sources, "--text-into", text)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_saved_page_has_its_name_only_when_it_is_whole(fetch, site, tmp_path, at_each_write):
     site.routes["/p"] = page()
     target, there = tmp_path / "p.html", []
@@ -71,7 +70,6 @@ def test_a_saved_page_has_its_name_only_when_it_is_whole(fetch, site, tmp_path, 
     assert files(tmp_path) == ["p.html"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_source_and_its_text_have_their_names_only_when_they_are_whole(
     save, site, folders, at_each_write
 ):
@@ -85,7 +83,6 @@ def test_a_source_and_its_text_have_their_names_only_when_they_are_whole(
     assert files(sources) == ["p.html", "text/p.html.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_by_sigterm_while_saving_waits_until_the_file_is_whole(
     fetch, site, tmp_path, at_each_write, at_sigterm
 ):
@@ -97,7 +94,6 @@ def test_a_stop_by_sigterm_while_saving_waits_until_the_file_is_whole(
     assert found == [site.routes["/p"].body]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_by_sigterm_waits_until_a_source_has_its_text_too(
     save, site, folders, at_each_write, at_sigterm
 ):
@@ -109,7 +105,6 @@ def test_a_stop_by_sigterm_waits_until_a_source_has_its_text_too(
     assert found == [["p.html", "text/p.html.txt"]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_by_sigterm_while_a_pdf_is_saved_waits_until_it_is_whole(
     save, site, folders, at_each_write, at_sigterm
 ):

@@ -14,6 +14,7 @@ from typing import NamedTuple
 from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import is_text, kind_of, read_page
+from webtools.newfile import write_new
 from webtools.output import held_ctrl_c, print_json
 
 EXIT_USAGE = 2
@@ -807,9 +808,9 @@ class SaveFailed(Exception):
 
 
 def _save(path, body):
-    """Write body to path, which must not exist; never writes over a file."""
+    """Write body to path, whole or not at all, and never over a file."""
     try:
-        handle = open(path, "xb")  # noqa: SIM115 -- opened apart, so "exists" is told from a failed write
+        write_new(path, body)
     except FileExistsError:
         raise SaveFailed(
             f"could not save to {path}: it already exists now (made while fetching), "
@@ -817,14 +818,6 @@ def _save(path, body):
         ) from None
     except OSError as problem:
         raise SaveFailed(f"could not save to {path}: {problem.strerror}") from None
-    try:
-        with handle:
-            handle.write(body)
-    except OSError as problem:
-        os.remove(path)
-        raise SaveFailed(
-            f"could not save to {path}: {problem.strerror}; nothing was left"
-        ) from None
 
 
 def _shown(value):
