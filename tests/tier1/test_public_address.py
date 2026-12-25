@@ -114,3 +114,21 @@ def test_a_number_or_a_name_only_a_local_network_has_may_be_local(address):
 )
 def test_any_other_name_may_not_be_local(address):
     assert fetch_page.may_be_local(address) is False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http://127.0.0.1%x.news.example/x",
+        "http://10.0.0.1%2f.news.example/x",
+        "http://127.0.0.1%x/x",
+        "http://[::1%x.news.example]/x",
+    ],
+)
+def test_a_name_that_only_begins_like_a_number_may_not_be_local(address):
+    assert fetch_page.may_be_local(address) is False
+
+
+def test_a_number_with_the_name_of_a_network_card_may_be_local():
+    assert fetch_page.may_be_local("http://[fe80::1%en0]/x") is True
