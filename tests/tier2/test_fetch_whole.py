@@ -263,7 +263,6 @@ def test_a_page_packed_for_the_way_is_could_not_tell(fetch, raw):
     assert (code, result["detail"]) == (6, said)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("sent", ["binary", "8bit", "none", "utf-8"])
 def test_a_way_of_sending_that_is_no_packing_is_passed_over(fetch, raw, sent):
     address = raw(

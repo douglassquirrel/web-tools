@@ -370,7 +370,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (702 tests, about 8 seconds) needs no network: every fetch is from a test server on
+The suite (712 tests, about 8 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -410,7 +410,9 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
-- A page on the web can still redirect to your router's public IPv4 address, which any site can reach as well.
+- A page on the web can still redirect to your router's public address. Where the web itself is reached
+  through private addresses (some VPNs and proxies), a page on it cannot be told from a local one, and its
+  redirects are followed.
 - A UTF-16 page that only its site says is UTF-16 is saved, with its text, but `page-text` takes the saved
   file for binary data.
 - A large page made to be slow can still take minutes to read: thousands of quotes never closed, say.
@@ -463,7 +465,7 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
   longer given as text as well. A fault in reading or writing that no other code covers is exit 74. Large
   pages of tags or comments never closed are read in seconds, not minutes.
-- 25 December 2026: only a whole page is `ok`. An answer that breaks off before its end, that comes
+- 25 December 2026: only a whole page is `ok`. An answer that ends before the length the site gave, that comes
   packed, or that has nothing in it, and a success other than 200 and 203 (a 202, say), was `ok`, exit 0,
   and saved; it is now `could not tell`, exit 6, and is not. A page saved before may be cut short: compare
   its end with the site's. `save-page` no longer keeps an image, or anything else that is no page, which

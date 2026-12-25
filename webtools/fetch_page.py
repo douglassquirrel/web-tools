@@ -58,6 +58,9 @@ PACKINGS = {"gzip", "x-gzip", "deflate", "compress", "x-compress", "br", "zstd",
 GZIP_START = b"\x1f\x8b"
 WEB_IPV6 = ipaddress.ip_network("2000::/3")  # all that is given out to the web so far
 NAT64 = ipaddress.ip_network("64:ff9b::/96")  # an IPv4 address, for a network that has only IPv6
+PROXIES = ipaddress.ip_network(
+    "198.18.0.0/15"
+)  # kept for tests; some proxies and VPNs give one to each site
 SMALL_PAGE = 50 * 1024
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
@@ -145,9 +148,10 @@ def _packing(answer, kind):
     said = answer.headers.get("content-encoding", "").strip()
     if {name.strip().lower() for name in said.split(",")} & PACKINGS:
         return said
-    # Packed for the way only; http.client unpacks no way of sending but "chunked" alone.
+    # Packed for the way only, or in chunks that http.client puts together only where it says no more.
     sent = answer.headers.get("transfer-encoding", "")
-    if sent.lower() not in ("", "identity", "chunked"):
+    ways = {name.strip().lower() for name in sent.split(",")}
+    if ways & PACKINGS or ("chunked" in ways and sent.lower() != "chunked"):
         return sent
     return "gzip" if kind != "other" and answer.body.startswith(GZIP_START) else None
 
@@ -165,14 +169,16 @@ def why_not_the_page(answer, kind):
 
 
 def _ip(address):
-    return ipaddress.ip_address(address.partition("%")[0])
+    """An IP address as it is, also when an IPv4 one is written as an IPv6 one (::ffff:1.2.3.4)."""
+    ip = ipaddress.ip_address(address.partition("%")[0])
+    return getattr(ip, "ipv4_mapped", None) or ip
 
 
 def _carried(ip):
-    """The IPv4 address that an IPv6 one stands for, or None."""
+    """The IPv4 address that an IPv6 one leads to, or None."""
     if ip in NAT64:
         return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-    return ip.ipv4_mapped or ip.sixtofour
+    return ip.sixtofour
 
 
 def is_public(address):
@@ -180,8 +186,8 @@ def is_public(address):
     ip = _ip(address)
     if ip.version == 6:
         carried = _carried(ip)
-        return carried.is_global if carried else ip in WEB_IPV6 and ip.is_global
-    return ip.is_global
+        return is_public(str(carried)) if carried else ip in WEB_IPV6 and ip.is_global
+    return ip.is_global or ip in PROXIES
 
 
 def is_near(address, own):
