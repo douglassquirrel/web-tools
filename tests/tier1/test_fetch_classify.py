@@ -15,7 +15,6 @@ def verdict(status, headers=None, final_url=PLAIN, kind="html", body=b"", title=
     "status, expected",
     [
         (200, ("ok", None)),
-        (204, ("ok", None)),
         (404, ("broken", None)),
         (410, ("broken", None)),
         (401, ("refused", "status")),
@@ -257,3 +256,13 @@ def test_a_challenge_page_with_the_passive_script_is_still_refused_by_header_or_
 def test_a_password_form_beside_the_passive_script_is_still_refused():
     body = page_with(PASSIVE, b"<form><input type='password'></form>")
     assert verdict(200, body=body) == ("refused", "password form")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("status", [201, 202, 204, 205, 206])
+def test_a_success_other_than_200_and_203_is_not_known_to_be_the_page(status):
+    assert verdict(status) == ("could not tell", None)
+
+
+def test_a_203_is_the_page_passed_on_by_a_go_between():
+    assert verdict(203) == ("ok", None)

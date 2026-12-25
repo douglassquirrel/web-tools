@@ -10,9 +10,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class Answer:
-    def __init__(self, status=200, body=b"", headers=None):
+    """promised: the Content-Length to send, where it is not the body's own (the connection then ends early)."""
+
+    def __init__(self, status=200, body=b"", headers=None, promised=None):
         self.status = status
         self.body = body
+        self.promised = len(body) if promised is None else promised
         self.headers = {"Content-Type": "text/html; charset=utf-8"}
         self.headers.update(headers or {})
 
@@ -44,7 +47,7 @@ class Site:
                 self.send_response(answer.status)
                 for name, value in answer.headers.items():
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(answer.body)))
+                self.send_header("Content-Length", str(answer.promised))
                 self.send_header("Connection", "close")
                 self.end_headers()
                 with contextlib.suppress(BrokenPipeError, ConnectionResetError):
