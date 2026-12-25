@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 
 import pytest
 
@@ -165,3 +166,23 @@ def test_a_save_that_fails_part_way_leaves_no_partial_file(fetch, site, tmp_path
     assert code == 9
     assert "No space left on device" in err
     assert not target.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_ctrl_c_while_saving_waits_until_the_file_is_whole(fetch, site, tmp_path, monkeypatch):
+    site.routes["/p"] = page()
+    target = tmp_path / "p.html"
+    real = fetch_page._save
+
+    def save(path, body):
+        os.kill(os.getpid(), signal.SIGINT)
+        real(path, body)
+
+    monkeypatch.setattr(fetch_page, "_save", save)
+    try:
+        code, out, err = fetch(site.url("/p"), "--save", str(target))
+    except KeyboardInterrupt:
+        pytest.fail("Ctrl-C ended the command with a traceback")
+    assert (code, out) == (130, "")
+    assert err == f"fetch-page: stopped; {target} was saved.\n"
+    assert target.read_bytes() == site.routes["/p"].body
