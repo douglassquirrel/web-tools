@@ -28,10 +28,10 @@ output:
   with the most words. scope says which: "article", "main", or "whole page" when the page
   marks none (or with --whole). left_out says how many words of the page are not in the text, and
   where they stood (outside the article, in menus ...).
-  A raised figure is given as 10^6, a lowered one as CO_2, a footnote'"'"'s link as [4], and a formula as
+  A raised figure is given as 10^6, a lowered one as CO_2, a footnote's link as [4], and a formula as
   [formula].
-  --json gives one object: url, title, author, scope, left_out (numbers), and blocks, each with kind (heading,
-  paragraph, list item, quote), level (headings only), text, links (text and href),
+  --json gives one object: url, title, author, scope, left_out (numbers), and blocks, each with kind
+  (heading, paragraph, list item, quote), level (headings only), text, links (text and href),
   in_article, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
   the run begins in text).
 
