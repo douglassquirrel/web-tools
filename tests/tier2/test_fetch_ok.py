@@ -2,11 +2,7 @@
 
 import json
 
-import pytest
-
 from tests.site import page
-
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def plain(out):
@@ -16,7 +12,6 @@ def plain(out):
     )
 
 
-@waiting
 def test_a_page_that_answers_200_is_ok_and_reported_in_plain_lines(fetch, site):
     site.routes["/story"] = page(title="The story", text="Once upon a time.")
     code, out, err = fetch(site.url("/story"))
@@ -41,7 +36,6 @@ def test_a_page_that_answers_200_is_ok_and_reported_in_plain_lines(fetch, site):
     ]
 
 
-@waiting
 def test_json_gives_the_same_facts_as_one_object(fetch, site):
     site.routes["/story"] = page(title="The story")
     code, out, _ = fetch(site.url("/story"), "--json")

@@ -10,6 +10,7 @@ import re
 import socket
 import ssl
 import sys
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import kind_of, read_page
@@ -275,6 +276,7 @@ FIELDS = (
     "size",
     "truncated",
     "fetched_at",
+    "last_modified",
     "saved",
     "detail",
 )
@@ -384,11 +386,25 @@ def _get_once(url, timeout):
         connection.close()
 
 
+def _in_utc(moment):
+    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def last_modified_of(headers):
+    """The Last-Modified time in UTC, or None: missing, unreadable, or with no time zone."""
+    try:
+        moment = parsedate_to_datetime(headers.get("last-modified", ""))
+        # A time with no zone is not known to be UTC, so it is not given as if it were.
+        return _in_utc(moment) if moment.tzinfo else None
+    except (TypeError, ValueError, IndexError, OverflowError):  # how it fails varies by version
+        return None
+
+
 def fetch(url, timeout, clock):
     """Fetch one address and return the facts about it (a dict of FIELDS)."""
     result = dict.fromkeys(FIELDS)
     result.update(url=url, final_url=url, truncated=False)
-    result["fetched_at"] = clock().strftime("%Y-%m-%dT%H:%M:%SZ")
+    result["fetched_at"] = _in_utc(clock())
     current = url
     hops = 0
     while True:
@@ -428,6 +444,7 @@ def fetch(url, timeout, clock):
         title=title,
         size=len(body),
         truncated=truncated,
+        last_modified=last_modified_of(headers),
     )
     wait = headers.get("retry-after", "").strip()
     if verdict == "later" and wait:

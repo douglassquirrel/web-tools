@@ -4,10 +4,7 @@ import pytest
 
 from webtools import fetch_page
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@waiting
 @pytest.mark.parametrize(
     ("header", "expected"),
     [
@@ -21,12 +18,10 @@ def test_a_readable_time_is_given_in_utc(header, expected):
     assert fetch_page.last_modified_of({"last-modified": header}) == expected
 
 
-@waiting
 def test_no_header_gives_none():
     assert fetch_page.last_modified_of({}) is None
 
 
-@waiting
 @pytest.mark.parametrize(
     "header",
     [
@@ -47,7 +42,6 @@ def test_a_header_that_cannot_be_read_gives_none(header):
     assert fetch_page.last_modified_of({"last-modified": header}) is None
 
 
-@waiting
 @pytest.mark.parametrize(
     "header",
     ["Fri, 25 Dec 2026 14:05:09", "Fri Dec 25 14:05:09 2026", "Fri, 25 Dec 2026 14:05:09 -0000"],
