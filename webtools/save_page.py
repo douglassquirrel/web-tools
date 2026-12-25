@@ -8,7 +8,7 @@ import time
 from urllib.parse import urlsplit
 
 from webtools import fetch_page
-from webtools.htmlpage import choose, read_page
+from webtools.htmlpage import choose, is_text, read_page
 from webtools.page_text import plain_text
 
 EXIT_USAGE = 2
@@ -238,6 +238,8 @@ def check_name_form(name):
         raise UsageError(
             f"{name!r} must be a plain file name: not empty, no '/', not starting with '.'"
         )
+    if not is_text(name):
+        raise UsageError(f"{name!r} cannot be read as text: give another name")
     if "\0" in name:
         raise UsageError(f"{name!r} has a null character, which no file name can hold")
 
@@ -348,7 +350,7 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
 
 def _read_listing(path):
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
+        with open(path, encoding="utf-8", errors="surrogateescape") as handle:
             return handle.read()
     except OSError as problem:
         raise UsageError(f"{path} cannot be read: {problem.strerror}") from None

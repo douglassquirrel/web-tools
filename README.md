@@ -347,7 +347,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (523 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (533 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -387,6 +387,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
+- Two things still give a Python traceback: closing the output early (`page-text page.html | head -1`),
+  and a terminal whose character set cannot show the text.
 
 ## Notes for users
 
@@ -423,9 +425,14 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: odd pages that stopped every command with a Python traceback are now read: a
   malformed `<![ ...>` section is passed over, a character set that is not one for pages (`charset=hex`)
   counts as unknown, and what cannot be read becomes U+FFFD. `save-page` left such a page without its
-  text file once; it no longer does. `save-page --from` goes on past any page that fails. An address that
-  is not UTF-8, a name with a null character and a folder that cannot be read are usage errors. An IPv6
+  text file once; it no longer does. `save-page --from` goes on past any page that fails. An address
+  or a name that is not UTF-8, a name with a null character and a folder that cannot be read are usage
+  errors, or bad lines in a list. An IPv6
   address no longer needs its port written out.
+- 25 December 2026: mended: under the Mac's Python, `<![endif]-->` outside a comment, an old way to hide
+  markup from Internet Explorer, made `page-text` and `save-page` lose the text after it, sometimes the
+  whole page, without a word. Read again any page whose text looked short. `fetch-page` gives
+  `last_modified` again for a year of two digits (`06 Nov 94`), lost earlier the same day.
 
 ## Contributing
 

@@ -277,6 +277,8 @@ def _max_bytes(text):
 def _check_save(path):
     if path is None:
         return None
+    if not is_text(path):
+        raise UsageError(f"{path!r} cannot be read as text: give another file name")
     if os.path.lexists(path):
         raise UsageError(
             f"{path} already exists: fetch-page never writes over a file; name a new one"
@@ -464,7 +466,8 @@ PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
 PIECE = 1024 * 1024
 FOLD = re.compile(r"[\r\n]+[ \t]*")  # a header carried on to the next line
-TWO_DIGIT_YEAR = re.compile(r"-\d\d\s")  # HTTP's old form: Friday, 25-Dec-26 14:05:09 GMT
+# A year of two digits, between the month and the time: 25 Dec 26 14:05, 25-Dec-26 14:05.
+TWO_DIGIT_YEAR = re.compile(r"\d[ -][a-z]+[ -]\d\d\s+\d\d?:", re.IGNORECASE)
 TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"
 
 

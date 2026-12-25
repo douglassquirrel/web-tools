@@ -144,7 +144,6 @@ def test_a_port_that_is_given_is_kept(fetch, monkeypatch):
     assert Connection.asked == ("2001:db8::80", 0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_list_line_that_is_not_utf_8_is_a_bad_line_and_is_not_fetched(
     save, site, folders, tmp_path
 ):
@@ -163,7 +162,6 @@ def test_a_list_line_that_is_not_utf_8_is_a_bad_line_and_is_not_fetched(
     out.encode("utf-8")  # as printing it does
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_or_a_file_that_is_not_utf_8_is_a_usage_error(save, fetch, site, folders):
     sources, text = folders
     code, out, err = save(

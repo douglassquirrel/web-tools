@@ -52,7 +52,6 @@ def test_a_character_number_of_thousands_of_digits_is_the_mark_for_an_unreadable
     assert words(read_page(body)) == "a\ufffdb"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_endif_outside_a_comment_loses_none_of_the_text_after_it():
     body = (
         b"<html><head><title>T</title></head><body><!--[if !IE]><!--><p>one</p><![endif]-->"
@@ -61,7 +60,6 @@ def test_an_endif_outside_a_comment_loses_none_of_the_text_after_it():
     assert words(read_page(body)) == "one two three four"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_endif_in_the_head_loses_neither_the_title_nor_the_text():
     body = (
         b'<html><head><!--[if !IE]><!--><link rel="stylesheet" href="a.css"><![endif]-->'
@@ -72,7 +70,6 @@ def test_an_endif_in_the_head_loses_neither_the_title_nor_the_text():
     assert (page.title, words(page)) == ("Real title", "Head story end")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_last_endif_is_not_given_as_text():
     assert words(read_page(b"<html><p>one</p><![endif]--><p>two</p></html>")) == "one two"
 

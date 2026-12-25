@@ -400,11 +400,14 @@ class _Reader(HTMLParser):
             self.page.canonical = self.page.canonical or attrs.get("href", "").strip()
 
     def parse_marked_section(self, i, report=1):
-        """As Python reads <![...]>, but one it gives up on is passed over, to its '>'."""
-        try:
+        """<![CDATA[ as Python reads it; any other <![ is passed over to its '>', as browsers do.
+
+        Older Pythons look for the end of <![endif]--> far past it, losing the text between, and
+        give up on a section they do not know.
+        """
+        if self.rawdata[i : i + 9].upper() == "<![CDATA[":
             return super().parse_marked_section(i, report)
-        except (NotImplementedError, AssertionError):  # which of the two varies by version
-            return self.parse_bogus_comment(i, report)
+        return self.parse_bogus_comment(i, report)
 
     def close(self):
         super().close()
