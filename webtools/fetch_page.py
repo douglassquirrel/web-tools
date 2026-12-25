@@ -468,10 +468,10 @@ def main(argv=None, clock=None):
                 would["would_send_" + name.lower().replace("-", "_")] = value
             print_json(would)
         else:
-            print(f"would fetch: {args.url}")
-            print(f"would send User-Agent: {agent}")
+            print(f"would fetch: {showable(args.url)}")
+            print(f"would send User-Agent: {showable(agent)}")
             for name, value in conditions:
-                print(f"would send {name}: {value}")
+                print(f"would send {name}: {showable(value)}")
             print(f"would save to: {args.save}" if args.save else "would save: nothing (no --save)")
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))

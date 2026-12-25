@@ -10,8 +10,9 @@ import sys
 EXIT_STOPPED = 130
 EXIT_NOT_WRITTEN = 74  # as other programs have it, for a fault in reading or writing
 EXIT_CLOSED = 141  # what a shell reports for a program stopped by a closed pipe
-# Control characters (ESC begins a command to it), and those that turn the direction of the writing.
-ACTS_ON_A_TERMINAL = re.compile("[\0-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+# Control characters (ESC begins a command to it), what else ends a line, and what turns the direction
+# of the writing.
+ACTS_ON_A_TERMINAL = re.compile("[\0-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]")
 
 
 def run(main):

@@ -103,7 +103,6 @@ def test_tabs_and_line_ends_are_still_spaces(tmp_path, capsys):
     assert "one two three four five" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("mark", ["\u2028", "\u2029"])
 def test_a_site_cannot_add_a_line_to_the_header_of_the_text_file(save, site, folders, mark):
     sources, text = folders
@@ -119,7 +118,6 @@ def test_a_site_cannot_add_a_line_to_the_header_of_the_text_file(save, site, fol
     assert mark not in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_shows_none(fetch, save, folders, tmp_path):
     sources, text = folders
     address = "http://news.example/\x9b2J\u202e"
@@ -134,7 +132,6 @@ def test_a_dry_run_shows_none(fetch, save, folders, tmp_path):
     assert (controls(out), "\u202e" in out) == ([], False)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_failure_nobody_foresaw_is_told_without_them(save, folders, tmp_path, monkeypatch):
     from webtools import save_page
 

@@ -5,7 +5,7 @@ import datetime
 import os
 import sys
 import time
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote_to_bytes, urlsplit
 
 from webtools import fetch_page
 from webtools.htmlpage import choose, is_text, read_page, what_it_seems
@@ -32,8 +32,7 @@ what it writes:
   a PDF         DIR/NAME.pdf, and no text file: make its text with a PDF tool
   anything else nothing, in either folder
 
-The line it prints says when the page came from another address than the one asked for ("sent on
-to"): the site
+The line it prints says when the page came from another address than the one asked for: the site
 may have sent its front page for one that is gone.
 
 It never writes over a file: any NAME.* in either folder blocks NAME. Nothing is left
@@ -189,10 +188,10 @@ def _same_page_key(address):
     """What is left of an address without what changes on the way to the same page."""
     parts = urlsplit(address)
     usual = {"http": 80, "https": 443}[parts.scheme.lower()]
-    host = parts.hostname.rstrip(".").removeprefix("www.")
+    host = parts.hostname.encode("idna").rstrip(b".").removeprefix(b"www.")
     port = parts.port or usual
-    path = unquote(parts.path).rstrip("/")
-    return host, None if port == usual else port, path, unquote(parts.query)
+    path = unquote_to_bytes(parts.path).rstrip(b"/")
+    return host, None if port == usual else port, path, unquote_to_bytes(parts.query)
 
 
 def sent_on(asked, final):
@@ -372,7 +371,7 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
             continue
         if dry_run:
             saved += 1
-            print(f"would fetch: {url} as {name}", file=out)
+            print(f"would fetch: {showable(url)} as {name}", file=out)
             continue
         if same_host(previous, url):
             sleep(PAUSE)
@@ -380,7 +379,8 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
         try:
             outcome = save_one(url, name, into, text_into, timeout, clock)
         except Exception as problem:  # noqa: BLE001 -- one page nobody foresaw must not end the list
-            why = f"save-page failed on it ({type(problem).__name__}: {problem}). {BROWSER}"
+            failure = showable(f"{type(problem).__name__}: {problem}")
+            why = f"save-page failed on it ({failure}). {BROWSER}"
             outcome = _not_saved(name, FAILED, why)
         if outcome.saved:
             saved += 1
@@ -461,7 +461,7 @@ def _run(args, listing, timeout, clock, sleep):
             listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run, sleep
         )
     if args.dry_run:
-        print(f"would fetch: {args.url}")
+        print(f"would fetch: {showable(args.url)}")
         print(would_write(args.name, args.into, args.text_into))
         return 0
     outcome = save_one(args.url, args.name, args.into, args.text_into, timeout, clock)

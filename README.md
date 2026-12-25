@@ -138,7 +138,7 @@ false), or with `--json` as one object with the same names (a missing value `nul
 | `status`, `content_type` | The HTTP status and content type of the last answer. |
 | `kind` | `html`, `pdf` or `other`. |
 | `title` | The page's title, for HTML (`<title>`, else `og:title`, else the first `h1`). |
-| `size`, `truncated` | How many bytes were read, and whether the cap cut it short. |
+| `size`, `truncated` | How many bytes were read (of a page that broke off or stalled, perhaps fewer than came), and whether the cap cut it short. |
 | `fetched_at` | When, in UTC. |
 | `last_modified` | When the page, or picture, was last changed, in UTC, by the last answer's `Last-Modified` header. Missing where the server sends none, or one that cannot be read or has no time zone. It is only the server's word, and it changes no verdict. |
 | `etag` | The site's own mark for this version of the page (its `ETag` header), as given, quotes included. To give one back, take it from `--json`, which changes nothing in it. |
@@ -175,10 +175,11 @@ verdict: broken
 ```
 
 **Control characters** that a site or a page sends (an ESC could clear your terminal, or write over a line)
-are `�` in the plain report, and so are the marks that turn the direction of writing. `--json` writes them
-as `\u001b`, so nothing is lost. In the text of a page (`page-text`, `save-page`) control characters are `�`
-in both forms, with the two marks that turn letters round whatever they are; the other marks of direction,
-ordinary in Hebrew and Arabic, are kept there.
+are `�` in the plain report and in the header lines of `page-text` and `save-page`, and so are the marks that
+turn the direction of writing. `--json` writes them as `\u001b`, so a header's value (`etag`, say) loses
+nothing. In what a page says, its title and text, control characters are `�` in both forms, with the two
+marks that turn letters round whatever they are; the other marks of direction, ordinary in Hebrew and
+Arabic, are kept in the text.
 
 The report goes to standard output and any message to standard error, so a program can read the
 report and the exit code alone.
@@ -387,7 +388,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (799 tests, about 10 seconds) needs no network: every fetch is from a test server on
+The suite (805 tests, about 12 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);

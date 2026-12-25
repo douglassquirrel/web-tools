@@ -119,12 +119,10 @@ def test_the_tally_counts_the_pages_in_doubt(save, endless, folders, tmp_path):
     assert (code, out.splitlines()[-1]) == (0, "saved 1 of 1 (1 in doubt)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_names_that_differ_in_bytes_of_an_older_character_set_are_two_pages():
     assert save_page.sent_on("http://news.example/caf%E9", "http://news.example/caf%E8") is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_host_name_in_its_own_letters_or_as_it_is_looked_up_is_the_same():
     asked, final = "http://café.example/a", "https://xn--caf-dma.example/a"
     assert save_page.sent_on(asked, final) is False
