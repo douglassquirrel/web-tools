@@ -7,6 +7,7 @@ import signal
 import sys
 
 EXIT_STOPPED = 130
+EXIT_NOT_WRITTEN = 74  # as other programs have it, for a fault in reading or writing
 EXIT_CLOSED = 141  # what a shell reports for a program stopped by a closed pipe
 
 
@@ -14,6 +15,8 @@ def run(main):
     """A command's exit code; its output may go to a pipe closed early, or to a limited terminal."""
     if sys.stdout is not None:  # None when it was closed before the command began
         sys.stdout.reconfigure(errors="replace")
+    if sys.stderr is None:  # print would send its messages to the output instead
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 -- open for as long as the command runs
     try:
         code = main()
         if sys.stdout is not None:
@@ -22,11 +25,21 @@ def run(main):
     except KeyboardInterrupt:  # at a moment the command has nothing to say of
         return EXIT_STOPPED
     except BrokenPipeError:
-        # Python writes out what is left as it ends, and would complain of the closed pipe again.
-        nowhere = os.open(os.devnull, os.O_WRONLY)
-        for stream in filter(None, (sys.stdout, sys.stderr)):
-            os.dup2(nowhere, stream.fileno())
+        _write_nowhere(sys.stdout, sys.stderr)
         return EXIT_CLOSED
+    except OSError as problem:  # the commands answer for every other file themselves
+        _write_nowhere(sys.stdout)
+        name = os.path.basename(sys.argv[0])
+        why = problem.strerror or problem
+        print(f"{name}: the output could not be written: {why}.", file=sys.stderr)
+        return EXIT_NOT_WRITTEN
+
+
+def _write_nowhere(*streams):
+    """Python writes out what is left as it ends, and would complain of the same fault again."""
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    for stream in filter(None, streams):
+        os.dup2(nowhere, stream.fileno())
 
 
 def print_json(data):
@@ -40,8 +53,11 @@ def print_json(data):
 
 
 @contextlib.contextmanager
-def held_ctrl_c():
-    """Ctrl-C while inside takes effect at the end, so that what is being written is whole."""
+def held_ctrl_c(done=""):
+    """Ctrl-C while inside takes effect at the end, so that what is being written is whole.
+
+    done: what to say then, of what was written.
+    """
     held = []
     before = signal.signal(signal.SIGINT, lambda *_: held.append(True))
     try:
@@ -49,4 +65,4 @@ def held_ctrl_c():
     finally:
         signal.signal(signal.SIGINT, before)
     if held:
-        raise KeyboardInterrupt
+        raise KeyboardInterrupt(done)

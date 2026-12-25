@@ -122,7 +122,6 @@ def test_a_less_than_sign_at_the_end_is_text(tail):
     assert words(read_page(b"<html><p>words</p>" + tail.encode())) == f"words {tail}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     ("body", "title", "text"),
     [
@@ -158,7 +157,6 @@ def test_a_title_tag_in_a_script_or_a_comment_changes_nothing():
     assert (page.title, words(page)) == ("Real", "one two three")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_comments_never_closed_are_not_looked_at_piece_by_piece(monkeypatch):
     looked = []
     real = htmlpage._Reader.parse_comment

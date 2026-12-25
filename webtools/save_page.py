@@ -194,7 +194,7 @@ def save_one(url, name, into, text_into, timeout, clock):
     if result["kind"] == "pdf":
         pdf_path = os.path.join(into, name + ".pdf")
         try:
-            with held_ctrl_c():
+            with held_ctrl_c(f"; {pdf_path} was saved"):
                 _write_new(pdf_path, body)
         except WriteFailed as problem:
             return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
@@ -214,7 +214,7 @@ def save_one(url, name, into, text_into, timeout, clock):
     text, scope, words, page_words = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
-        with held_ctrl_c():
+        with held_ctrl_c(f"; {page_path} and {text_path} were saved"):
             _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
@@ -403,8 +403,8 @@ def main(argv=None, clock=None, sleep=None):
     sleep = sleep or time.sleep
     try:
         return _run(args, listing if args.listing else None, timeout, clock, sleep)
-    except KeyboardInterrupt:
-        print("save-page: stopped.", file=sys.stderr)
+    except KeyboardInterrupt as stop:
+        print(f"save-page: stopped{stop}.", file=sys.stderr)
         return EXIT_STOPPED
 
 

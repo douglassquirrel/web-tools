@@ -81,7 +81,6 @@ def test_json_is_escaped_only_where_it_cannot_be_shown(monkeypatch, encoding, wr
     assert json.loads(written) == {"a": "é"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_output_that_cannot_be_written_is_said_plainly(monkeypatch, tmp_path):
     def full():
         raise OSError(28, "No space left on device")
@@ -94,7 +93,6 @@ def test_output_that_cannot_be_written_is_said_plainly(monkeypatch, tmp_path):
     assert (tmp_path / "err").read_text() == message
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_messages_do_not_go_to_the_output_when_standard_error_is_closed(monkeypatch, tmp_path):
     with own_streams(monkeypatch, tmp_path) as patch:
         patch.setattr(sys, "stderr", None)

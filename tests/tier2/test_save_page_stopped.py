@@ -10,7 +10,6 @@ from webtools import save_page
 
 
 @pytest.mark.parametrize("ctrl_c_at_write", [1, 2])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_between_the_two_files_waits_until_both_are_written(
     save, site, folders, monkeypatch, ctrl_c_at_write
 ):

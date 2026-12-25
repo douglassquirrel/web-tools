@@ -298,7 +298,7 @@ code of its own. No command should ever print a Python traceback; one that does 
 
 Any command ends quietly with exit 141 when its output is closed early (`page-text page.html | head -1`).
 Where the terminal cannot show a character, plain output has `?` in its place, and `--json` escapes it,
-so that nothing is lost.
+so that nothing is lost. Output that cannot be written at all (a full disk, say) is exit 74.
 
 ### fetch-page
 
@@ -338,7 +338,7 @@ For one page:
 | 9 | Could not write; nothing was left | Read the message (no room, no permission). |
 | 10 | Saved, but under 100 words of text | Check it; save it from a browser if the text is missing. |
 | 11 | Saved, but perhaps misread: the part taken is short and the whole page is not | Check it; `page-text --whole` gives the whole page. |
-| 130 | Stopped with Ctrl-C | |
+| 130 | Stopped with Ctrl-C; it says so if a page was being saved, which is then whole | |
 
 With `--from`: 0 when every page was saved, 1 when any page was not or a line was not a
 `URL NAME` pair (the tally says which), 2 for a usage error. No one page ends the list: one that fails in
@@ -351,7 +351,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (564 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (577 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -391,6 +391,7 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
+- A large page made to be slow can still take minutes to read: thousands of quotes never closed, say.
 
 ## Notes for users
 
@@ -438,7 +439,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: output closed early, or to a terminal that cannot show it, no longer gives a
   Python traceback (exit 141, and `?` or an escape). Ctrl-C while a file is being written takes effect
   once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
-  longer given as text as well. A large page of markup never closed is read in a second or so, not minutes.
+  longer given as text as well, and one never closed ends where the next block opens. Output that cannot
+  be written is exit 74. Large pages of tags or comments never closed are read in seconds, not minutes.
 
 ## Contributing
 

@@ -64,7 +64,6 @@ def test_a_body_that_is_neither_is_other(fetch, site):
     assert (code, json.loads(out)["kind"]) == (0, "other")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_words_after_a_title_never_closed_are_not_taken_for_a_bot_checks_title(fetch, site):
     body = b"<html><title>Harbour news <br>The council reported on the security check at the port.</html>"
     site.routes["/p"] = Answer(200, body)
