@@ -2,6 +2,8 @@
 
 import pytest
 
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 def test_an_ftp_address_is_refused_before_any_request(fetch):
     code, out, err = fetch("ftp://files.example.test/a.txt")
@@ -55,3 +57,20 @@ def test_help_names_every_verdict_and_exit_code(fetch):
     for exit_code in range(10):
         if exit_code != 1:
             assert f"  {exit_code} " in out
+
+
+@pytest.mark.parametrize(
+    "shortened",
+    [
+        pytest.param(["--sav", "page.html"], marks=waiting),
+        pytest.param(["--jso"], marks=waiting),
+        pytest.param(["--time", "5"], marks=waiting),
+        pytest.param(["--dry"], marks=waiting),
+        ["--name"],
+    ],
+)
+def test_a_shortened_flag_is_refused_before_any_request(fetch, site, shortened):
+    code, out, err = fetch(site.url("/"), *shortened)
+    assert (code, out) == (2, "")
+    assert f"unrecognized arguments: {shortened[0]}" in err
+    assert site.requests == []

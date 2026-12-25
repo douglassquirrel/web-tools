@@ -1,0 +1,56 @@
+"""fetch-page: reading a Last-Modified header as a time in UTC, or as nothing (Settled 14)."""
+
+import pytest
+
+from webtools import fetch_page
+
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@waiting
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Fri, 25 Dec 2026 14:05:09 GMT", "2026-12-25T14:05:09Z"),
+        ("  Fri, 25 Dec 2026 14:05:09 GMT  ", "2026-12-25T14:05:09Z"),
+        ("Friday, 25-Dec-26 14:05:09 GMT", "2026-12-25T14:05:09Z"),
+        ("Sat, 26 Dec 2026 01:30:00 +0800", "2026-12-25T17:30:00Z"),
+    ],
+)
+def test_a_readable_time_is_given_in_utc(header, expected):
+    assert fetch_page.last_modified_of({"last-modified": header}) == expected
+
+
+@waiting
+def test_no_header_gives_none():
+    assert fetch_page.last_modified_of({}) is None
+
+
+@waiting
+@pytest.mark.parametrize(
+    "header",
+    [
+        "",
+        "   ",
+        "yesterday",
+        "0",
+        "-1",
+        "2026-12-25T14:05:09Z",
+        "Fri, 31 Feb 2026 14:05:09 GMT",
+        "Fri, 25 Dec 2026 25:61:00 GMT",
+        "Fri, 25 Dec 2026 14:05:09 +9999",
+        "Fri, 31 Dec 9999 23:59:59 -0500",
+        "\u00b2\u00b2, \u00b2\u00b2 Dec \u00b2 \u00b2:\u00b2",
+    ],
+)
+def test_a_header_that_cannot_be_read_gives_none(header):
+    assert fetch_page.last_modified_of({"last-modified": header}) is None
+
+
+@waiting
+@pytest.mark.parametrize(
+    "header",
+    ["Fri, 25 Dec 2026 14:05:09", "Fri Dec 25 14:05:09 2026", "Fri, 25 Dec 2026 14:05:09 -0000"],
+)
+def test_a_time_with_no_zone_gives_none_and_is_not_guessed(header):
+    assert fetch_page.last_modified_of({"last-modified": header}) is None
