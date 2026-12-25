@@ -144,7 +144,6 @@ def named(site, host, path):
     return f"http://{host}:{site.server.server_address[1]}{path}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_on_the_web_that_leads_to_this_machine_is_sent_nothing(
     fetch, site, names_here, tmp_path
 ):
@@ -162,7 +161,6 @@ def test_a_name_on_the_web_that_leads_to_this_machine_is_sent_nothing(
     assert not target.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_save_page_keeps_nothing_by_a_name_that_leads_to_this_machine(
     save, site, folders, names_here
 ):

@@ -62,6 +62,8 @@ PROXIES = ipaddress.ip_network(
     "198.18.0.0/15"
 )  # kept for tests; some proxies and VPNs give one to each site
 SMALL_PAGE = 50 * 1024
+NAME_WITHOUT_DOT = re.compile(r"[a-z][a-z0-9-]*")  # not 2130706433, which is a number written oddly
+LOCAL_ENDINGS = (".localhost", ".local", ".lan", ".internal", ".home.arpa", ".test")
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
 
@@ -198,6 +200,19 @@ def is_near(address, own):
     return ip == own_ip
 
 
+def may_be_local(address):
+    """Whether an address is plainly local as written: a number, or a name the web does not have.
+
+    Any other name may come from a page, and whoever has it can make it lead to this machine.
+    """
+    host = urlsplit(address).hostname.rstrip(".")
+    try:
+        _ip(host)
+    except ValueError:
+        return bool(NAME_WITHOUT_DOT.fullmatch(host)) or host.endswith(LOCAL_ENDINGS)
+    return True
+
+
 class UsageError(Exception):
     """A mistake in the arguments: exit 2, nothing fetched."""
 
@@ -274,8 +289,8 @@ exit codes:
   9  ok, but saving failed
   10 not changed
 
-A page out on the web cannot redirect it to this machine or a private network: nothing is sent
-there. An address of either that you give yourself is fetched.
+Nothing is sent to this machine or a private network by a redirect from the web, or by a name that
+leads there, unless you give its number (http://127.0.0.1:8000/) or a plainly local name (localhost).
 
 It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
 no archive service, no lookup, no telemetry. It names itself as a browser does, except to
@@ -739,12 +754,13 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
     result["fetched_at"] = _in_utc(clock())
     current = url
     hops = 0
-    on_the_web = False  # once out there, no redirect may lead back to this machine
+    # The address given must be public unless it is plainly local; after one on the web, all must.
+    public_only = not may_be_local(url)
     unprotected = None  # the address a redirect left https for
     while True:
         came_from, result["final_url"] = result["final_url"], current
         try:
-            answer = _get(current, timeout, extra or {}, max_bytes, public_only=on_the_web)
+            answer = _get(current, timeout, extra or {}, max_bytes, public_only)
         except Unanswered as problem:
             result.update(verdict="unreachable", detail=str(problem))
             return result, b""
@@ -752,8 +768,11 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
             return _cannot_tell(result, str(problem))
         except NotPublic as problem:
             result["final_url"] = came_from
-            return _cannot_tell(result, f"a redirect to {current}, {problem}")
-        on_the_web = on_the_web or answer.public
+            if hops:
+                return _cannot_tell(result, f"a redirect to {current}, {problem}")
+            meant = "if it is meant, give the number in place of the name"
+            return _cannot_tell(result, f"{current}, {problem}; {meant}")
+        public_only = public_only or answer.public
         result["status"] = answer.status
         if answer.status not in REDIRECTS:
             break

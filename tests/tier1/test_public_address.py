@@ -74,7 +74,6 @@ def test_the_addresses_some_proxies_give_to_every_site_are_the_webs():
     assert fetch_page.is_public("198.18.3.4") is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "address",
     [
@@ -98,7 +97,6 @@ def test_a_number_or_a_name_only_a_local_network_has_may_be_local(address):
     assert fetch_page.may_be_local(address) is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "address",
     [

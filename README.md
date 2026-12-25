@@ -98,11 +98,14 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 its end ("the connection ended after 30000 of 80000 bytes"); one the site sent packed (gzip, say), though
 it was asked not to; a 200 with nothing in it.
 
-**Redirects.** A page out on the web cannot send the fetch to this machine or a private network: the
-address really reached is looked at first, and nothing is sent there (`could not tell`), nor to this
-machine's own public address, or in IPv6 its neighbours'. An address of
-this machine or a private network that you give yourself is fetched, and may redirect within it. A
-redirect to anything but http or https, or to a malformed address, is not followed either.
+**This machine and private networks.** Neither a name on the web that leads to one nor a redirect from the
+web gets anything sent there: the address really reached is looked at first (`could not tell`). This
+machine's own public address counts too, and in IPv6 its neighbours'. An address that is plainly local as
+you give it is fetched, and may redirect within the network: a number (`http://192.168.1.7/`), a name
+without a dot (`localhost`), or one that ends in `.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa`
+or `.test`. For a server of your own with a full name, give its number.
+
+**Redirects** to anything but http or https, or to a malformed address, are not followed.
 
 **A doubt about an `ok` page,** in `detail`: a redirect led from https to http, where anybody on the way
 can change the page; or the site did not say how long the page is, so a connection that broke cannot
@@ -370,7 +373,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (712 tests, about 8 seconds) needs no network: every fetch is from a test server on
+The suite (739 tests, about 8 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -410,9 +413,10 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
-- A page on the web can still redirect to your router's public address. Where the web itself is reached
-  through private addresses (some VPNs and proxies), a page on it cannot be told from a local one, and its
-  redirects are followed.
+- A page on the web can still redirect to your router's public address.
+- Where the web itself is reached through private addresses (some VPNs and proxies), its pages are not
+  fetched, since they cannot be told from local ones. Nor is a server on your own network by https, if its
+  certificate is only for a full name.
 - A UTF-16 page that only its site says is UTF-16 is saved, with its text, but `page-text` takes the saved
   file for binary data.
 - A large page made to be slow can still take minutes to read: thousands of quotes never closed, say.
@@ -472,7 +476,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   the site calls one. A doubt about an `ok` page is now in `detail`, which used to be empty for one, and
   on `save-page`'s line.
 - 25 December 2026: safety: a page out on the web can no longer redirect `fetch-page` or `save-page` to a
-  service on your own machine or a private network. An address there that you give yourself works as before.
+  service on your own machine or a private network. A name on the web that leads there is refused as well
+  (`could not tell`, exit 6): for a server of your own with a full name, give its number instead.
 - 25 December 2026: a file being saved has its name only when it is whole, and a `kill` waits until it is, as
   Ctrl-C did already: a stop could leave half a page under a source's name, which then counted as saved.
 - 25 December 2026: `page-text` reads a UTF-16 page with a byte-order mark, which it took for binary data.
