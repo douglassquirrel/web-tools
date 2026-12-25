@@ -39,7 +39,8 @@ would save to: story.html
 ### fetch-page
 
 ```
-fetch-page URL [--save FILE] [--json] [--timeout SECONDS] [--named] [--dry-run]
+fetch-page URL [--save FILE] [--json] [--timeout SECONDS] [--named | --user-agent TEXT]
+           [--if-none-match TEXT] [--if-modified-since TIME] [--max-bytes N] [--dry-run]
 ```
 
 Fetches one `http` or `https` address and reports what came back. It follows redirects itself (at
@@ -53,7 +54,13 @@ policy asks automated tools to say who they are and how to reach the maker, and 
 anonymous ones. To those it sends `web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)`.
 The choice is made for each request, redirects included, and `--dry-run` says which it would send.
 With `--named` it sends that name to any site: for a service meant for programs, where saying so is
-the honest thing. The name gives the address of this repository.
+the honest thing. The name gives the address of this repository. `--user-agent TEXT` sends a name of
+your own instead, exactly as given, to every site.
+
+**Only if it has changed.** Keep the `etag` and `last_modified` a fetch reports, and give them back the
+next time with `--if-none-match` and `--if-modified-since` (either, or both). A site that supports it
+answers that the page has not changed, without sending it again: the verdict is then `not changed`,
+the exit code 10, and nothing is saved. A site that does not sends the page as ever.
 
 | Flag | What it does |
 |---|---|
@@ -61,6 +68,10 @@ the honest thing. The name gives the address of this repository.
 | `--json` | One JSON object instead of plain lines. |
 | `--timeout SECONDS` | How long to wait for a silent site (default 30). |
 | `--named` | Tells any site that the request comes from this program, not a browser (above). |
+| `--user-agent TEXT` | Sends exactly `TEXT` as the User-Agent, to every site. Plain ASCII, not empty, with no line break or other control character; not with `--named`. |
+| `--if-none-match TEXT` | Asks for the page only if its `etag` is no longer `TEXT`. Give it as reported, its quotes included: `'"abc"'` in a shell. |
+| `--if-modified-since TIME` | Asks for the page only if it has changed since `TIME`, in the form of `last_modified`: `2026-12-25T14:05:09Z`. |
+| `--max-bytes N` | Reads at most `N` bytes, whatever the kind, in place of the limits below. |
 | `--dry-run` | Says what it would fetch, the User-Agent it would send, and where it would save; makes no request. |
 
 Flags are written in full: a shortened one is refused (exit 2).
@@ -73,6 +84,7 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 | Verdict | When |
 |---|---|
 | `ok` | The page came back (2xx), and it is not a refusal. |
+| `not changed` | 304, when `--if-none-match` or `--if-modified-since` was given. |
 | `broken` | 404 or 410. |
 | `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
 | `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. A `Retry-After` it sends is given in `detail` ("the site asks to wait 120 seconds"). |
@@ -104,6 +116,7 @@ false), or with `--json` as one object with the same names (a missing value `nul
 | `size`, `truncated` | How many bytes were read, and whether the cap cut it short. |
 | `fetched_at` | When, in UTC. |
 | `last_modified` | When the page, or picture, was last changed, in UTC, by the last answer's `Last-Modified` header. Missing where the server sends none, or one that cannot be read or has no time zone. It is only the server's word, and it changes no verdict. |
+| `etag` | The site's own mark for this version of the page (its `ETag` header), as given, quotes included. |
 | `saved` | The file written, if any. |
 | `detail` | What went wrong, in words, where something did. |
 
@@ -121,13 +134,14 @@ kind: html
 title: Harbour reopens | Example Gazette
 size: 552
 truncated: no
-fetched_at: 2026-12-25T15:40:33Z
-last_modified: 2026-12-25T15:40:32Z
+fetched_at: 2026-12-25T17:12:59Z
+last_modified: 2026-12-25T17:12:58Z
+etag: 
 saved: story.html
 detail: 
 
 $ fetch-page http://127.0.0.1:8765/story.html --json
-{"verdict": "ok", "refused_by": null, "url": "http://127.0.0.1:8765/story.html", "final_url": "http://127.0.0.1:8765/story.html", "status": 200, "content_type": "text/html", "kind": "html", "title": "Harbour reopens | Example Gazette", "size": 552, "truncated": false, "fetched_at": "2026-12-25T15:40:33Z", "last_modified": "2026-12-25T15:40:32Z", "saved": null, "detail": null}
+{"verdict": "ok", "refused_by": null, "url": "http://127.0.0.1:8765/story.html", "final_url": "http://127.0.0.1:8765/story.html", "status": 200, "content_type": "text/html", "kind": "html", "title": "Harbour reopens | Example Gazette", "size": 552, "truncated": false, "fetched_at": "2026-12-25T17:12:59Z", "last_modified": "2026-12-25T17:12:58Z", "etag": null, "saved": null, "detail": null}
 
 $ fetch-page http://127.0.0.1:8765/gone.html
 fetch-page: the page is not there (HTTP 404). Check the address.
@@ -281,14 +295,15 @@ code of its own. No command ever prints a Python traceback.
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | ok (and saved, if `--save` was given) | |
-| 2 | Usage error, nothing fetched: not one http(s) address, a `--save` file that exists or whose folder does not, a timeout that is not a positive number | Correct the command. |
+| 2 | Usage error, nothing fetched: not one http(s) address, a `--save` file that exists or whose folder does not, a timeout or a `--max-bytes` that is not a number above 0, a shortened flag, text or a time that cannot be sent | Correct the command. |
 | 3 | refused | Open the page in a browser if you need it. |
 | 4 | broken | Check the address. |
 | 5 | unreachable | Check the address and the connection. |
 | 6 | could not tell | Read `detail`; the status says more. |
 | 7 | later | Try again later. |
-| 8 | ok, but over the cap, so nothing was saved | The page is larger than 2 MB (50 MB for a PDF). |
+| 8 | ok, but over the cap, so nothing was saved | The page is larger than 2 MB (50 MB for a PDF), or than `--max-bytes`: give a larger one if you want it. |
 | 9 | ok, but saving failed (no room, no permission, or the file appeared while fetching) | Read the message; nothing was left half-written. |
+| 10 | not changed since the `etag` or time given; nothing saved | Nothing: use the copy you have. |
 | 130 | Stopped with Ctrl-C; nothing saved | |
 
 ### page-text
@@ -325,7 +340,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (404 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (453 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -353,6 +368,8 @@ dry run shows `web-tools-fetch-page/1 (...)`, and the fetch gives `verdict: ok`,
 `title: Example - Wikipedia`. Done on 28 November 2026 under the Mac's own Python 3.9.6: all as
 expected, https certificates checked. Wikipedia had given the browser-like agent 429. On 25 December
 2026 the first command was run again, with and without `--named`: both `ok`, with a `last_modified`.
+Given that time back with `--if-modified-since`, or the `etag` that came with the answer with
+`--if-none-match`, the site gave `not changed`, exit 10; `--max-bytes 100` with `--save` gave exit 8.
 
 ## Known limitations and non-goals
 
@@ -385,6 +402,10 @@ expected, https certificates checked. Wikipedia had given the browser-like agent
 - 25 December 2026: `fetch-page` reports `last_modified`, after `fetched_at`: one more line in the plain
   report and one more name in the JSON. `--named` tells any site that the request comes from a program.
   A shortened flag (`--time` for `--timeout`), which used to be accepted, is now refused with exit 2.
+- 25 December 2026: `fetch-page` takes a name of your own (`--user-agent`), a limit of your own
+  (`--max-bytes`), and an earlier `etag` or `last_modified` (`--if-none-match`, `--if-modified-since`):
+  a page that has not changed is the new verdict `not changed`, exit 10. The report has one more line and
+  name, `etag`, after `last_modified`. `page-text` and `save-page` now refuse a shortened flag too.
 
 ## Contributing
 
