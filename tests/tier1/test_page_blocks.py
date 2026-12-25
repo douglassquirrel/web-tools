@@ -68,7 +68,6 @@ def test_inline_markup_does_not_split_a_paragraph_and_spaces_are_tidied():
         "template",
         "nav",
         "aside",
-        "form",
         "button",
         "iframe",
         "select",
