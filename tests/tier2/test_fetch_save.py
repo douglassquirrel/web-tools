@@ -185,3 +185,22 @@ def test_ctrl_c_while_saving_waits_until_the_file_is_whole(fetch, site, tmp_path
     assert (code, out) == (130, "")
     assert err == f"fetch-page: stopped; {target} was saved.\n"
     assert target.read_bytes() == site.routes["/p"].body
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_ctrl_c_while_the_save_fails_does_not_say_that_it_was_saved(
+    fetch, site, tmp_path, monkeypatch
+):
+    site.routes["/p"] = page()
+    target = tmp_path / "p.html"
+
+    def full(path, _body):
+        os.kill(os.getpid(), signal.SIGINT)
+        raise fetch_page.SaveFailed(f"could not save to {path}: No space left on device")
+
+    monkeypatch.setattr(fetch_page, "_save", full)
+    code, _, err = fetch(site.url("/p"), "--save", str(target))
+    assert (code, err) == (
+        130,
+        f"fetch-page: stopped; could not save to {target}: No space left on device.\n",
+    )

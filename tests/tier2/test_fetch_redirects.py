@@ -100,3 +100,33 @@ def test_a_redirect_with_a_space_in_its_path_is_still_followed(fetch, site):
     site.routes["/b%20c"] = page(title="Arrived")
     code, result, _ = facts(fetch, site.url("/a"))
     assert (code, result["title"]) == (0, "Arrived")
+
+
+def as_sent(address):
+    """An address as a header carries it when a site writes it in raw UTF-8."""
+    return address.encode("utf-8").decode("latin-1")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "to, asked",
+    [
+        ("/café", "/caf%C3%A9"),
+        ("/voilà", "/voil%C3%A0"),
+        ("/Å/…", "/%C3%85/%E2%80%A6"),
+        ("/a?q=é", "/a?q=%C3%A9"),
+    ],
+)
+def test_a_redirect_written_in_raw_utf_8_goes_where_it_says(fetch, site, to, asked):
+    site.routes["/a"] = redirect(as_sent(to))
+    site.routes[asked] = page(title="Arrived")
+    code, result, _ = facts(fetch, site.url("/a"))
+    assert (code, result["title"], result["final_url"]) == (0, "Arrived", site.url(to))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_redirect_in_another_character_set_is_asked_for_byte_by_byte(fetch, site):
+    site.routes["/a"] = redirect("/caf\xe9")
+    site.routes["/caf%E9"] = page(title="Arrived")
+    code, result, _ = facts(fetch, site.url("/a"))
+    assert (code, result["title"]) == (0, "Arrived")

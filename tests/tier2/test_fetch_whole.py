@@ -1,6 +1,8 @@
 """fetch-page: only a whole page, sent as asked, is ok (PLAN.md, "fetch-page")."""
 
 import json
+import socket
+import threading
 
 import pytest
 
@@ -281,3 +283,82 @@ def test_a_way_of_sending_that_cannot_be_undone_is_could_not_tell(fetch, raw, se
     )
     code, result, _ = facts(fetch, address)
     assert (code, f"packed ({sent})" in result["detail"]) == (6, True)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("first", ["gzip", "identity"])
+def test_ways_of_sending_on_two_lines_are_read_together(fetch, raw, first):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: "
+        + first.encode()
+        + b"\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\nc\r\n<p>words</p>\r\n0\r\n\r\n"
+    )
+    code, result, _ = facts(fetch, address)
+    assert (code, f"packed ({first}, chunked)" in str(result["detail"])) == (6, True)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_packings_on_two_lines_are_read_together(fetch, raw):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: br\r\n"
+        b"Content-Encoding: identity\r\nContent-Length: 5\r\n\r\nxxxxx"
+    )
+    assert facts(fetch, address)[0] == 6
+
+
+def test_the_same_way_of_sending_said_twice_is_ok(fetch, raw):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\nc\r\n<p>words</p>\r\n0\r\n\r\n"
+    )
+    assert facts(fetch, address)[0] == 0
+
+
+# A site that stops sending half way.
+
+STALLED = "the site stopped sending before the whole answer had come"
+
+
+@pytest.fixture
+def stalling():
+    """Start a server that sends these bytes and then nothing, the connection left open."""
+    held = []
+
+    def start(reply):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        held.append(sock)
+
+        def serve():
+            connection, _ = sock.accept()
+            held.append(connection)
+            connection.recv(65536)
+            connection.sendall(reply)
+
+        threading.Thread(target=serve, daemon=True).start()
+        return f"http://127.0.0.1:{sock.getsockname()[1]}/"
+
+    yield start
+    for one in held:
+        one.close()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "status, code, detail", [(200, 6, STALLED), (404, 4, None), (403, 3, None)]
+)
+@pytest.mark.parametrize("body", [b"<p>half", b"<p>half" + b"x" * 5000])
+def test_a_page_that_stalls_half_way_keeps_its_status(
+    fetch, stalling, tmp_path, status, code, detail, body
+):
+    head = b"HTTP/1.1 %d Said\r\nContent-Type: text/html\r\nContent-Length: 80000\r\n\r\n" % status
+    target = tmp_path / "p.html"
+    got, result, _ = facts(fetch, stalling(head + body), "--timeout", "0.2", "--save", str(target))
+    assert (got, result["status"], result["detail"]) == (code, status, detail)
+    assert not target.exists()
+
+
+def test_a_site_that_stalls_before_its_answer_is_still_unreachable(fetch, stalling):
+    assert facts(fetch, stalling(b"HTTP/1.1 200"), "--timeout", "0.2")[0] == 5

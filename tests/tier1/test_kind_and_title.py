@@ -77,3 +77,16 @@ def test_a_page_with_no_title_anywhere_has_an_empty_title():
 def test_an_svg_title_is_not_the_page_title():
     body = b"<body><svg><title>icon</title></svg><h1>Real</h1></body>"
     assert read_page(body).title == "Real"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "first_bytes",
+    [b"<!DOCTYPE html><html>", b"\r\n <html>", b"<?xml version='1.0'?><html>", b"<!-- a --><p>"],
+)
+def test_a_page_that_the_site_calls_a_pdf_is_a_page(first_bytes):
+    assert kind_of("application/pdf", first_bytes) == "html"
+
+
+def test_a_pdf_with_something_before_its_mark_is_still_a_pdf():
+    assert kind_of("application/pdf", b"<junk>\n%PDF-1.4") == "pdf"
