@@ -72,3 +72,47 @@ def test_an_older_address_written_as_a_newer_one_is_the_same_address():
 
 def test_the_addresses_some_proxies_give_to_every_site_are_the_webs():
     assert fetch_page.is_public("198.18.3.4") is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http://localhost:8000/x",
+        "http://LOCALHOST./x",
+        "http://127.0.0.1:8000/x",
+        "http://192.168.1.7/x",
+        "http://[::1]:8000/x",
+        "http://93.184.215.14/x",
+        "http://nas/x",
+        "http://my-nas2:8080/x",
+        "http://app.localhost/x",
+        "http://printer.local/x",
+        "http://router.lan/x",
+        "http://wiki.internal/x",
+        "http://box.home.arpa/x",
+        "http://shop.test/x",
+    ],
+)
+def test_a_number_or_a_name_only_a_local_network_has_may_be_local(address):
+    assert fetch_page.may_be_local(address) is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http://news.example.org/x",
+        "http://localhost.example.org/x",
+        "http://127.0.0.1.example.org/x",
+        "http://news.example/x",
+        "http://mylocalhost.org/x",
+        "http://thelocal.example/x",
+        "http://2130706433/x",
+        "http://0x7f000001/x",
+        "http://127.1/x",
+        "http://user@news.example.org/x",
+    ],
+)
+def test_any_other_name_may_not_be_local(address):
+    assert fetch_page.may_be_local(address) is False

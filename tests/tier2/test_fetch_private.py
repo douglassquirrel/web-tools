@@ -4,6 +4,7 @@ Every server here is on 127.0.0.1, so a stand-in says at which address a port is
 """
 
 import json
+import socket
 
 import pytest
 
@@ -125,3 +126,56 @@ def test_the_public_address_of_this_machine_or_a_neighbour_is_sent_nothing(
     code, result, _ = facts(fetch, web.url("/a"))
     assert (code, "nothing was sent there" in str(result["detail"])) == (6, True)
     assert site.requests == []
+
+
+# The first address: only one that is plainly local as written may lead here.
+
+
+@pytest.fixture
+def names_here(monkeypatch):
+    """Every name leads to 127.0.0.1, as a name on the web can be made to."""
+    real = socket.getaddrinfo
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda _host, *args, **kwargs: real("127.0.0.1", *args, **kwargs)
+    )
+
+
+def named(site, host, path):
+    return f"http://{host}:{site.server.server_address[1]}{path}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_name_on_the_web_that_leads_to_this_machine_is_sent_nothing(
+    fetch, site, names_here, tmp_path
+):
+    site.routes["/x"] = page(title="A local service")
+    address, target = named(site, "news.example.org", "/x"), tmp_path / "p.html"
+    code, result, err = facts(fetch, address, "--save", str(target))
+    said = (
+        f"{address}, which is on this machine or a private network (127.0.0.1): "
+        "nothing was sent there; if it is meant, give the number in place of the name"
+    )
+    assert (code, result["verdict"], result["detail"]) == (6, "could not tell", said)
+    assert (result["status"], result["final_url"]) == (None, address)
+    assert site.requests == []
+    assert err == f"fetch-page: could not tell what came back: {said}. Nothing was saved.\n"
+    assert not target.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_save_page_keeps_nothing_by_a_name_that_leads_to_this_machine(
+    save, site, folders, names_here
+):
+    sources, text = folders
+    site.routes["/x"] = page(text="words " * 150)
+    address = named(site, "news.example.org", "/x")
+    code, out, err = save(address, "--name", "p", "--into", sources, "--text-into", text)
+    assert (code, out, "give the number" in err) == (6, "", True)
+    assert site.requests == []
+
+
+def test_a_name_that_is_plainly_local_is_fetched_and_may_redirect_within(fetch, site, names_here):
+    site.routes["/a"] = redirect(named(site, "wiki.internal", "/b"))
+    site.routes["/b"] = page(title="Arrived")
+    code, result, _ = facts(fetch, named(site, "shop.test", "/a"))
+    assert (code, result["title"]) == (0, "Arrived")
