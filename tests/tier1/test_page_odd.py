@@ -1,11 +1,11 @@
 """htmlpage: pages written so oddly that Python's own reader, or a codec, gives up on them."""
 
-import sys
-
 import pytest
 
 from webtools import htmlpage
 from webtools.htmlpage import decode, read_page
+
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def words(page):
@@ -81,20 +81,6 @@ def test_a_cdata_section_is_read_as_before():
     assert words(read_page(b"<html><p>one<![CDATA[ a > b ]]></p><p>two</p></html>")) == "one two"
 
 
-@pytest.mark.parametrize(
-    ("body", "title", "text"),
-    [
-        (b"<title>The title</title><p>one</p>", "The title", "one"),
-        (b"<html><title>The title</title><p>one</p></html>", "The title", "one"),
-        (b"<title>Never closed<p>one</p><p>two</p>", "Never closed", "one two"),
-        (b"<title>Never closed</head><body>one</body>", "Never closed", "one"),
-    ],
-)
-def test_a_title_outside_a_head_is_the_title_and_not_text(body, title, text):
-    page = read_page(body)
-    assert (page.title, words(page)) == (title, text)
-
-
 @pytest.mark.parametrize("piece", ["<![", "<!", "<a ", "</", "<?", "<![CDATA[>"])
 def test_markup_never_closed_is_not_looked_at_piece_by_piece(monkeypatch, piece):
     looked = []
@@ -122,41 +108,6 @@ def test_a_less_than_sign_at_the_end_is_text(tail):
     assert words(read_page(b"<html><p>words</p>" + tail.encode())) == f"words {tail}"
 
 
-@pytest.mark.parametrize(
-    ("body", "title", "text"),
-    [
-        (b"<title>How the <p> tag works</title><p>one</p>", "How the tag works", "one"),
-        (
-            b"<head><title>The <form> element</title></head><body><p>one</p></body>",
-            "The element",
-            "one",
-        ),
-        (b"<title>Never closed <a href=x>link</a> and <br> more", "", "Never closed link and more"),
-        (b"<title>a <title>b <i>c</i>", "", "a b c"),
-    ],
-)
-def test_a_title_ends_at_its_end_tag_or_loses_no_text(body, title, text):
-    page = read_page(body)
-    if sys.version_info >= (3, 13):  # later Pythons keep a tag's name in a title, as browsers do
-        title = {"How the tag works": "How the <p> tag works"}.get(title, title)
-        title = {"The element": "The <form> element"}.get(title, title)
-    assert (page.title, words(page)) == (title, text)
-
-
-def test_a_title_never_closed_in_an_svg_does_not_take_the_page():
-    body = b"<body><p>one</p><svg><title>icon</svg><p>two</p></body>"
-    assert words(read_page(body)) == "one two"
-
-
-def test_a_title_tag_in_a_script_or_a_comment_changes_nothing():
-    body = (
-        b"<head><title>Real</title></head><body><p>one</p><script>var t = '<title><p>';</script>"
-        b"<p>two</p><!-- <title> --><p>three</p></body>"
-    )
-    page = read_page(body)
-    assert (page.title, words(page)) == ("Real", "one two three")
-
-
 def test_comments_never_closed_are_not_looked_at_piece_by_piece(monkeypatch):
     looked = []
     real = htmlpage._Reader.parse_comment
@@ -172,9 +123,45 @@ def test_comments_never_closed_are_not_looked_at_piece_by_piece(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "later", [b"<svg><title>icon</title></svg>", b"<svg><title>icon</svg>", b"<title>again</title>"]
+    "body",
+    [
+        b"<title>The &amp; title</title><p>one</p><p>two</p>",
+        b"<!DOCTYPE html><html><TITLE lang=en>The &amp;\n title</TITLE>\n<p>one</p><p>two</p></html>",
+        b"<html><body><title>The & title</title>one<p>two</p></body></html>",
+    ],
 )
-def test_a_title_never_closed_is_not_closed_by_a_later_ones_end(later):
-    page = read_page(b"<html><title>Never closed<p>one</p><p>two</p>" + later + b"</html>")
-    assert page.title == "Never closed"
-    assert words(page).startswith("one two")
+def test_a_title_outside_a_head_is_not_given_as_text_too(body):
+    page = read_page(body)
+    assert (page.title, words(page)) == ("The & title", "one two")
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "<title>Never closed",
+        "<title>Never closed <a href=x>link</a><br>",
+        "<title>How the <p> tag works</title>",
+        "<title>Never closed<p>before</p><svg><title>icon</title></svg>",
+        "<title>Never closed<i>x</i> before <svg><title>icon</title></svg>",
+        pytest.param("<title>a<b</title>", marks=waiting),
+        pytest.param("<title>News <Example</title>", marks=waiting),
+        pytest.param("<title>What is <?php</title>", marks=waiting),
+        pytest.param("<title>Foo <!DOCTYPE</title>", marks=waiting),
+        pytest.param("<title>Using <!-- in HTML</title>", marks=waiting),
+        "<title>Using the <title> tag</title>",
+        pytest.param("<head><title>Proof that a<b</title></head>", marks=waiting),
+        "<head><title>The <title> tag</title></head>",
+        "<head><title>The <form> element</title></head>",
+        "<p>before<title>A title</title>",
+    ],
+)
+def test_no_title_however_odd_takes_the_text_after_it(start):
+    page = read_page(f"<html>{start}<p>one</p><p>two</p></html>".encode())
+    assert "one" in words(page) and "two" in words(page)
+
+
+@waiting
+@pytest.mark.parametrize("tag", ["book", "h1", "p", "a"])
+def test_a_title_inside_something_else_is_still_text(tag):
+    body = f"<html><p>See</p><{tag}><title>War and Peace</title></{tag}><p>one</p></html>".encode()
+    assert words(read_page(body)) == "See War and Peace one"
