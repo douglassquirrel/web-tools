@@ -69,7 +69,7 @@ one out, so do not replace one you have with an empty one.
 |---|---|
 | `--save FILE` | Writes the body, exactly as fetched, to `FILE`, which must not exist yet. Only an `ok` page that was not cut short is saved. |
 | `--json` | One JSON object instead of plain lines. |
-| `--timeout SECONDS` | How long to wait for a silent site (default 30). |
+| `--timeout SECONDS` | How long to wait for a silent site (default 30, at most 86400, a day). |
 | `--named` | Tells any site that the request comes from this program, not a browser (above). |
 | `--user-agent TEXT` | Sends exactly `TEXT` as the User-Agent, to every site. Plain ASCII, not empty, with no line break or other control character; not with `--named`. |
 | `--if-none-match TEXT` | Asks for the page only if its `etag` is no longer `TEXT`. Give it as reported, its quotes included: `'"abc"'` in a shell. |
@@ -92,7 +92,7 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 | `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
 | `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. A `Retry-After` it sends is given in `detail` ("the site asks to wait 120 seconds"). |
 | `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
-| `could not tell` | Anything else, or more than 5 redirects; `detail` says what. |
+| `could not tell` | Anything else, more than 5 redirects, or a redirect to an address that cannot be used; `detail` says what. |
 
 A refusal can arrive as a 200. These tests catch the common ones, in this order:
 
@@ -298,7 +298,7 @@ code of its own. No command ever prints a Python traceback.
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | ok (and saved, if `--save` was given) | |
-| 2 | Usage error, nothing fetched: not one http(s) address, a `--save` file that exists or whose folder does not, a timeout or a `--max-bytes` that is not a number above 0, a shortened flag, text or a time that cannot be sent | Correct the command. |
+| 2 | Usage error, nothing fetched: not one http(s) address, a `--save` file that exists or whose folder does not, a timeout or a `--max-bytes` that is not a number above 0, a timeout of more than a day, a shortened flag, text or a time that cannot be sent | Correct the command. |
 | 3 | refused | Open the page in a browser if you need it. |
 | 4 | broken | Check the address. |
 | 5 | unreachable | Check the address and the connection. |
@@ -343,7 +343,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (464 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (482 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -411,6 +411,10 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   name, `etag`, after `last_modified`. `page-text` and `save-page` now refuse a shortened flag too.
 - 25 December 2026: mended: since `last_modified` was added earlier the same day, a badly written
   `Last-Modified` header could stop `fetch-page` and `save-page` with a Python traceback.
+- 25 December 2026: mended: a malformed address (`http://[::1`, `http://a..b/`), a redirect to one, and a
+  huge `--timeout` stopped `fetch-page` and `save-page` with a Python traceback. The address and the
+  timeout are now usage errors, exit 2, and the redirect is `could not tell`, exit 6. `--timeout` takes
+  at most a day (86400).
 
 ## Contributing
 

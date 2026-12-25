@@ -82,7 +82,6 @@ def test_an_address_with_non_ascii_and_spaces_in_its_path_is_sent_encoded(fetch,
     assert (code, result["title"]) == (0, "Encoded")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "to",
     ["http://[::1/", "http://127.0.0.1:abc/", "http://127.0.0.1:99999/", "http://a..b/"],

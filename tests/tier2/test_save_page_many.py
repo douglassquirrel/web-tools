@@ -1,7 +1,5 @@
 """save-page --from: many pages in one run (PLAN.md, "save-page")."""
 
-import pytest
-
 from tests.site import page, redirect
 
 LONG = "words " * 150
@@ -152,7 +150,6 @@ def test_a_dry_run_list_does_not_pause(save, site, folders, tmp_path):
     assert save.naps == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_list_goes_on_past_a_malformed_address_and_a_malformed_redirect(
     save, site, folders, tmp_path
 ):

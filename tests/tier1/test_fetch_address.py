@@ -39,7 +39,6 @@ def test_anything_else_is_refused_with_a_plain_reason(address, words):
     assert words in str(caught.value)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "address, words",
     [

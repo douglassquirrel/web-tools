@@ -76,7 +76,6 @@ def test_a_shortened_flag_is_refused_before_any_request(fetch, site, shortened):
     assert site.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("value", ["1e10", "86401"])
 def test_a_timeout_of_more_than_a_day_is_refused(fetch, site, value):
     code, out, err = fetch(site.url("/"), "--timeout", value)

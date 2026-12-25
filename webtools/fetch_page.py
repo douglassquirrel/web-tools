@@ -4,7 +4,6 @@ import argparse
 import datetime
 import http.client
 import json
-import math
 import os
 import re
 import socket
@@ -112,6 +111,29 @@ class UsageError(Exception):
     """A mistake in the arguments: exit 2, nothing fetched."""
 
 
+def _is_web(address):
+    return address.partition(":")[0].lower() in ("http", "https")
+
+
+def _malformed(address):
+    """What is wrong with the form of an http(s) address, in words to follow it, or None."""
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return "cannot be read as an address"
+    if not parts.hostname:
+        return "has no host"
+    try:
+        _ = parts.port  # reading it raises ValueError for one that cannot be used
+    except ValueError:
+        return "has a port that is not a number from 0 to 65535"
+    try:
+        parts.hostname.encode("idna")  # what the connection does first with a host name
+    except UnicodeError:
+        return "has a host name that cannot be looked up"
+    return None
+
+
 def check_address(address):
     """The address, unchanged, if it is one http(s) address; otherwise UsageError saying why."""
     if not address.strip():
@@ -120,18 +142,14 @@ def check_address(address):
         raise UsageError(
             f"{address!r} is not one address (it has a space or a line break): give one address"
         )
-    parts = urlsplit(address)
-    if parts.scheme.lower() not in ("http", "https"):
+    if not _is_web(address):
         raise UsageError(
             f"{address!r} cannot be fetched: only http and https addresses are, "
             "written in full (https://...)"
         )
-    if not parts.hostname:
-        raise UsageError(f"{address!r} has no host: give an address like https://example.org/page")
-    try:
-        _ = parts.port  # reading it raises ValueError for a port that is not a number
-    except ValueError:
-        raise UsageError(f"{address!r} has a port that is not a number") from None
+    problem = _malformed(address)
+    if problem:
+        raise UsageError(f"{address!r} {problem}: give an address like https://example.org/page")
     return address
 
 
@@ -188,7 +206,7 @@ def _parser():
         "--timeout",
         metavar="SECONDS",
         default="30",
-        help="give up on a silent site after this long (default 30)",
+        help="give up on a silent site after this long (default 30, at most 86400)",
     )
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument(
@@ -229,8 +247,11 @@ def check_timeout(text):
         value = float(text)
     except ValueError:
         value = None
-    if value is None or not math.isfinite(value) or value <= 0:
-        raise UsageError(f"the timeout must be a positive number of seconds, not {text!r}")
+    if value is None or not 0 < value <= LONGEST_TIMEOUT:  # nan and inf fail this too
+        raise UsageError(
+            "the timeout must be a number of seconds above 0 and "
+            f"at most {LONGEST_TIMEOUT} (a day), not {text!r}"
+        )
     return value
 
 
@@ -422,6 +443,7 @@ REQUEST_HEADERS = {
     "Connection": "close",
 }
 CONDITIONS = ("If-None-Match", "If-Modified-Since")
+LONGEST_TIMEOUT = 24 * 60 * 60  # seconds; far longer ones overflow in the socket code
 MAX_REDIRECTS = 5
 REDIRECTS = (301, 302, 303, 307, 308)
 PATH_SAFE = "/%;:@&=+$,!~*'()-._"
@@ -560,9 +582,17 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
             return _cannot_tell(
                 result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}"
             )
-        following = urljoin(current, location)
-        if urlsplit(following).scheme.lower() not in ("http", "https"):
+        try:
+            following = urljoin(current, location)
+        except ValueError:
+            return _cannot_tell(
+                result, f"a redirect to {location}, which cannot be read as an address"
+            )
+        if not _is_web(following):
             return _cannot_tell(result, f"a redirect to {following}, which is not http or https")
+        problem = _malformed(following)
+        if problem:
+            return _cannot_tell(result, f"a redirect to {following}, which {problem}")
         current = following
         hops += 1
     content_type = headers.get("content-type", "")
