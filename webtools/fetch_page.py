@@ -154,6 +154,7 @@ no archive service, no lookup, no telemetry. It names itself as a browser does, 
 Wikimedia's sites (Wikipedia and its sisters), whose policy asks tools to say who they are:
 there, and everywhere with --named, it sends
 "web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)".
+With --user-agent it sends the text given instead, everywhere.
 """
 
 
@@ -181,7 +182,13 @@ def _parser():
         default="30",
         help="give up on a silent site after this long (default 30)",
     )
-    parser.add_argument(
+    agent = parser.add_mutually_exclusive_group()
+    agent.add_argument(
+        "--user-agent",
+        metavar="TEXT",
+        help="send exactly this as the User-Agent, to every site (not with --named)",
+    )
+    agent.add_argument(
         "--named",
         action="store_true",
         help="tell any site that the request comes from this program, for a service meant for "
@@ -216,9 +223,31 @@ def _check_save(path):
     return path
 
 
+def _header_text(flag, text, charset):
+    """The text, unchanged, if it can be sent as a header; otherwise UsageError saying why."""
+    if not text.strip():
+        raise UsageError(f"the text for {flag} is empty: give the text to send")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise UsageError(
+            f"{text!r} has a control character (a line break, say): {flag} takes plain text"
+        )
+    try:
+        text.encode(charset)
+    except UnicodeEncodeError as problem:
+        raise UsageError(
+            f"{text[problem.start]!r} in the text for {flag} cannot be sent in a request's header"
+        ) from None
+    return text
+
+
 def _extra_headers(args):
     """The headers the flags ask for, to send with every request."""
-    return {"User-Agent": NAMED_AGENT} if args.named else {}
+    extra = {}
+    if args.named:
+        extra["User-Agent"] = NAMED_AGENT
+    if args.user_agent is not None:
+        extra["User-Agent"] = _header_text("--user-agent", args.user_agent, "ascii")
+    return extra
 
 
 def main(argv=None, clock=None):
@@ -227,12 +256,12 @@ def main(argv=None, clock=None):
         check_address(args.url)
         check_timeout(args.timeout)
         _check_save(args.save)
+        extra = _extra_headers(args)
     except UsageError as problem:
         print(f"fetch-page: {problem}", file=sys.stderr)
         return EXIT_USAGE
     except SystemExit as stop:  # --help
         return stop.code
-    extra = _extra_headers(args)
     if args.dry_run:
         agent = extra.get("User-Agent") or user_agent_for(args.url)
         if args.json:
