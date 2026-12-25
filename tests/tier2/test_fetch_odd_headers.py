@@ -46,3 +46,20 @@ def test_a_large_page_cut_short_is_not_judged_as_a_small_one(fetch, site, tmp_pa
     facts = json.loads(out)
     assert (code, facts["verdict"], facts["truncated"]) == (8, "ok", True)
     assert not target.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_small_bot_check_cut_short_is_still_refused(fetch, site):
+    body = b'<html><body><div class="g-recaptcha"></div>' + b"x" * 3000 + b"</body></html>"
+    site.routes["/p"] = Answer(200, body)
+    code, out, _ = fetch(site.url("/p"), "--max-bytes", "2000", "--json")
+    facts = json.loads(out)
+    assert (code, facts["refused_by"], facts["truncated"]) == (3, "challenge markup", True)
+
+
+@pytest.mark.parametrize("head", [b'<input type="password">', b"<p>captcha</p>"])
+def test_a_small_page_cut_short_before_its_article_is_not_refused(fetch, site, head):
+    body = b"<html><body>" + head + b"x" * 3000 + b"<article>words</article></body></html>"
+    site.routes["/p"] = Answer(200, body)
+    code, out, _ = fetch(site.url("/p"), "--max-bytes", "2000", "--json")
+    assert (code, json.loads(out)["truncated"]) == (0, True)
