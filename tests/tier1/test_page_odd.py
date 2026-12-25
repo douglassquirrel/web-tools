@@ -2,6 +2,7 @@
 
 import pytest
 
+from webtools import htmlpage
 from webtools.htmlpage import decode, read_page
 
 
@@ -76,3 +77,46 @@ def test_a_last_endif_is_not_given_as_text():
 
 def test_a_cdata_section_is_read_as_before():
     assert words(read_page(b"<html><p>one<![CDATA[ a > b ]]></p><p>two</p></html>")) == "one two"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    ("body", "title", "text"),
+    [
+        (b"<title>The title</title><p>one</p>", "The title", "one"),
+        (b"<html><title>The title</title><p>one</p></html>", "The title", "one"),
+        (b"<title>Never closed<p>one</p><p>two</p>", "Never closed", "one two"),
+        (b"<title>Never closed</head><body>one</body>", "Never closed", "one"),
+    ],
+)
+def test_a_title_outside_a_head_is_the_title_and_not_text(body, title, text):
+    page = read_page(body)
+    assert (page.title, words(page)) == (title, text)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("piece", ["<![", "<!", "<a ", "</", "<?", "<![CDATA[>"])
+def test_markup_never_closed_is_not_looked_at_piece_by_piece(monkeypatch, piece):
+    looked = []
+    for name in (
+        "parse_bogus_comment",
+        "parse_marked_section",
+        "parse_starttag",
+        "parse_endtag",
+        "parse_pi",
+    ):
+        real = getattr(htmlpage._Reader, name)
+
+        def counted(self, i, *rest, real=real):
+            looked.append(i)
+            return real(self, i, *rest)
+
+        monkeypatch.setattr(htmlpage._Reader, name, counted)
+    page = read_page(b"<html><p>words</p>" + piece.encode() * 2000)
+    assert words(page) == ("words " + piece * 2000).strip()  # kept as text, as it was
+    assert len(looked) < 20
+
+
+@pytest.mark.parametrize("tail", ["a < b", "1 < 2 < 3"])
+def test_a_less_than_sign_at_the_end_is_text(tail):
+    assert words(read_page(b"<html><p>words</p>" + tail.encode())) == f"words {tail}"
