@@ -10,7 +10,7 @@ import re
 import socket
 import ssl
 import sys
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import kind_of, read_page
@@ -84,8 +84,11 @@ def refusal_test(headers, final_url, kind, body, title):
     return None
 
 
-def classify(status, headers, final_url, kind, body, title):
-    """The verdict for one answer, and the name of the refusal test that fired (or None)."""
+def classify(status, headers, final_url, kind, body, title, conditional=False):
+    """The verdict for one answer, and the name of the refusal test that fired (or None).
+
+    conditional: whether the request asked for the page only if it had changed.
+    """
     if status in (401, 403):
         return ("refused", "status")
     if status in (404, 410):
@@ -97,6 +100,8 @@ def classify(status, headers, final_url, kind, body, title):
         return ("refused", test)
     if status == 503:
         return ("later", None)
+    if status == 304 and conditional:
+        return ("not changed", None)
     if 200 <= status < 300:
         return ("ok", None)
     return ("could not tell", None)
@@ -132,6 +137,7 @@ def check_address(address):
 HELP_EPILOG = """\
 verdicts:
   ok              the page came back (2xx, and not a refusal)
+  not changed     304, to --if-none-match or --if-modified-since: the page is as it was
   broken          404 or 410: the page is not there
   refused         401 or 403, or a bot check or sign-in page (refused_by names the test)
   later           429, or 503 with no sign of a bot check: the site may answer later
@@ -148,6 +154,7 @@ exit codes:
   7  later
   8  ok, but the body was over the cap, so nothing was saved
   9  ok, but saving failed
+  10 not changed
 
 It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
 no archive service, no lookup, no telemetry. It names itself as a browser does, except to
@@ -195,6 +202,22 @@ def _parser():
         "programs (the name sent, below, gives this repository's address)",
     )
     parser.add_argument(
+        "--if-none-match",
+        metavar="TEXT",
+        help="answer only if the page has changed: TEXT is the etag an earlier fetch reported",
+    )
+    parser.add_argument(
+        "--if-modified-since",
+        metavar="TIME",
+        help="the same, by time: TIME is the last_modified an earlier fetch reported "
+        "(2026-12-25T14:05:09Z)",
+    )
+    parser.add_argument(
+        "--max-bytes",
+        metavar="N",
+        help="read at most N bytes, in place of 2 MB for a page and 50 MB for a PDF",
+    )
+    parser.add_argument(
         "--dry-run", action="store_true", help="say what would be fetched and saved; fetch nothing"
     )
     return parser
@@ -208,6 +231,14 @@ def check_timeout(text):
     if value is None or not math.isfinite(value) or value <= 0:
         raise UsageError(f"the timeout must be a positive number of seconds, not {text!r}")
     return value
+
+
+def _max_bytes(text):
+    if text is None:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,30}", text):
+        raise UsageError(f"--max-bytes takes a whole number of bytes above 0, not {text!r}")
+    return int(text)
 
 
 def _check_save(path):
@@ -247,7 +278,23 @@ def _extra_headers(args):
         extra["User-Agent"] = NAMED_AGENT
     if args.user_agent is not None:
         extra["User-Agent"] = _header_text("--user-agent", args.user_agent, "ascii")
+    if args.if_none_match is not None:
+        # Python reads headers as latin-1, so an etag it reported goes back as the bytes it was.
+        extra["If-None-Match"] = _header_text("--if-none-match", args.if_none_match, "latin-1")
+    if args.if_modified_since is not None:
+        extra["If-Modified-Since"] = _http_time(args.if_modified_since)
     return extra
+
+
+def _http_time(text):
+    """A time as last_modified reports it, written as HTTP writes one."""
+    try:
+        moment = datetime.datetime.strptime(text, TIME_FORM)
+    except ValueError:
+        raise UsageError(
+            f"--if-modified-since takes a time in UTC like 2026-12-25T14:05:09Z, not {text!r}"
+        ) from None
+    return format_datetime(moment.replace(tzinfo=datetime.timezone.utc), usegmt=True)
 
 
 def main(argv=None, clock=None):
@@ -257,6 +304,7 @@ def main(argv=None, clock=None):
         check_timeout(args.timeout)
         _check_save(args.save)
         extra = _extra_headers(args)
+        max_bytes = _max_bytes(args.max_bytes)
     except UsageError as problem:
         print(f"fetch-page: {problem}", file=sys.stderr)
         return EXIT_USAGE
@@ -264,21 +312,26 @@ def main(argv=None, clock=None):
         return stop.code
     if args.dry_run:
         agent = extra.get("User-Agent") or user_agent_for(args.url)
+        conditions = [(name, extra[name]) for name in CONDITIONS if name in extra]
         if args.json:
             would = {
                 "would_fetch": args.url,
                 "would_send_user_agent": agent,
                 "would_save_to": args.save,
             }
+            for name, value in conditions:
+                would["would_send_" + name.lower().replace("-", "_")] = value
             print(json.dumps(would, ensure_ascii=False))
         else:
             print(f"would fetch: {args.url}")
             print(f"would send User-Agent: {agent}")
+            for name, value in conditions:
+                print(f"would send {name}: {value}")
             print(f"would save to: {args.save}" if args.save else "would save: nothing (no --save)")
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
     try:
-        result, body = fetch(args.url, check_timeout(args.timeout), clock, extra)
+        result, body = fetch(args.url, check_timeout(args.timeout), clock, extra, max_bytes)
     except KeyboardInterrupt:
         print("fetch-page: stopped; nothing was saved.", file=sys.stderr)
         return EXIT_STOPPED
@@ -287,7 +340,7 @@ def main(argv=None, clock=None):
     if args.save and warning:
         warning += " Nothing was saved."
     elif args.save and result["truncated"]:
-        cap = PDF_CAP if result["kind"] == "pdf" else PAGE_CAP
+        cap = _cap_for(result["kind"], max_bytes)
         warning = (
             f"the body is over the cap of {cap} bytes, so it was cut short and nothing was saved."
         )
@@ -305,7 +358,15 @@ def main(argv=None, clock=None):
     return code
 
 
-EXIT_FOR = {"ok": 0, "refused": 3, "broken": 4, "unreachable": 5, "could not tell": 6, "later": 7}
+EXIT_FOR = {
+    "ok": 0,
+    "refused": 3,
+    "broken": 4,
+    "unreachable": 5,
+    "could not tell": 6,
+    "later": 7,
+    "not changed": 10,
+}
 FIELDS = (
     "verdict",
     "refused_by",
@@ -319,6 +380,7 @@ FIELDS = (
     "truncated",
     "fetched_at",
     "last_modified",
+    "etag",
     "saved",
     "detail",
 )
@@ -358,6 +420,7 @@ REQUEST_HEADERS = {
     "Accept-Encoding": "identity",
     "Connection": "close",
 }
+CONDITIONS = ("If-None-Match", "If-Modified-Since")
 MAX_REDIRECTS = 5
 REDIRECTS = (301, 302, 303, 307, 308)
 PATH_SAFE = "/%;:@&=+$,!~*'()-._"
@@ -365,6 +428,8 @@ QUERY_SAFE = PATH_SAFE + "?"
 PAGE_CAP = 2 * 1024 * 1024
 PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
+PIECE = 1024 * 1024
+TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class Unanswered(Exception):
@@ -375,14 +440,18 @@ class Unreadable(Exception):
     """Something came, but not an HTTP answer that can be read: could not tell."""
 
 
-def _get(url, timeout, extra):
+def _cap_for(kind, max_bytes):
+    return max_bytes or (PDF_CAP if kind == "pdf" else PAGE_CAP)
+
+
+def _get(url, timeout, extra, max_bytes):
     """One GET, no redirects followed: (status, headers, body, truncated).
 
     Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail.
     """
     host = urlsplit(url).hostname
     try:
-        return _get_once(url, timeout, extra)
+        return _get_once(url, timeout, extra, max_bytes)
     except socket.gaierror:
         raise Unanswered(f"the name {host} does not resolve") from None
     except ConnectionRefusedError:
@@ -401,7 +470,19 @@ def _get(url, timeout, extra):
         ) from None
 
 
-def _get_once(url, timeout, extra):
+def _read_up_to(response, limit):
+    """At most limit bytes of the body, in pieces: read(N) sets aside N bytes, however few come."""
+    pieces = []
+    while limit > 0:
+        piece = response.read(min(limit, PIECE))
+        if not piece:
+            break
+        pieces.append(piece)
+        limit -= len(piece)
+    return b"".join(pieces)
+
+
+def _get_once(url, timeout, extra, max_bytes):
     parts = urlsplit(url)
     if parts.scheme.lower() == "https":
         connection = http.client.HTTPSConnection(
@@ -419,8 +500,8 @@ def _get_once(url, timeout, extra):
         headers = {name.lower(): value for name, value in response.getheaders()}
         first = response.read(SNIFF)
         kind = kind_of(headers.get("content-type", ""), first)
-        cap = PDF_CAP if kind == "pdf" else PAGE_CAP
-        rest = response.read(max(cap + 1 - len(first), 0))
+        cap = _cap_for(kind, max_bytes)
+        rest = _read_up_to(response, cap + 1 - len(first))
         body = first + rest
         truncated = len(body) > cap
         return response.status, headers, body[:cap], truncated
@@ -429,7 +510,7 @@ def _get_once(url, timeout, extra):
 
 
 def _in_utc(moment):
-    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(datetime.timezone.utc).strftime(TIME_FORM)
 
 
 def last_modified_of(headers):
@@ -442,10 +523,11 @@ def last_modified_of(headers):
         return None
 
 
-def fetch(url, timeout, clock, extra=None):
+def fetch(url, timeout, clock, extra=None, max_bytes=None):
     """Fetch one address and return the facts about it (a dict of FIELDS) and the body.
 
     extra: headers to send with every request, in place of any of the same name.
+    max_bytes: the most of the body to read, in place of the usual caps.
     """
     result = dict.fromkeys(FIELDS)
     result.update(url=url, final_url=url, truncated=False)
@@ -455,7 +537,7 @@ def fetch(url, timeout, clock, extra=None):
     while True:
         result["final_url"] = current
         try:
-            status, headers, body, truncated = _get(current, timeout, extra or {})
+            status, headers, body, truncated = _get(current, timeout, extra or {}, max_bytes)
         except Unanswered as problem:
             result.update(verdict="unreachable", detail=str(problem))
             return result, b""
@@ -479,7 +561,8 @@ def fetch(url, timeout, clock, extra=None):
     content_type = headers.get("content-type", "")
     kind = kind_of(content_type, body[:SNIFF])
     title = (read_page(body, content_type).title or None) if kind == "html" else None
-    verdict, refused_by = classify(status, headers, current, kind, body, title)
+    conditional = any(name in (extra or {}) for name in CONDITIONS)
+    verdict, refused_by = classify(status, headers, current, kind, body, title, conditional)
     result.update(
         verdict=verdict,
         refused_by=refused_by,
@@ -490,6 +573,7 @@ def fetch(url, timeout, clock, extra=None):
         size=len(body),
         truncated=truncated,
         last_modified=last_modified_of(headers),
+        etag=headers.get("etag", "").strip() or None,
     )
     wait = headers.get("retry-after", "").strip()
     if verdict == "later" and wait:
@@ -512,6 +596,8 @@ def _warning(result):
             f"the site refused ({why}): it gave a bot check or sign-in page, not the page. "
             "Open it in a browser if you need it."
         )
+    if verdict == "not changed":
+        return f"the site says the page has not changed (HTTP {status})."
     if verdict == "broken":
         return f"the page is not there (HTTP {status}). Check the address."
     if verdict == "later":

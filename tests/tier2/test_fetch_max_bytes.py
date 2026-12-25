@@ -6,13 +6,10 @@ import pytest
 
 from tests.site import Answer
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 LISTING = b'{"items": "' + b"x" * 3_000_000 + b'"}'
 JSON_TYPE = {"Content-Type": "application/json"}
 
 
-@waiting
 def test_a_larger_limit_lets_a_large_answer_be_saved_whole(fetch, site, tmp_path):
     site.routes["/list"] = Answer(200, LISTING, JSON_TYPE)
     target = tmp_path / "list.json"
@@ -23,7 +20,6 @@ def test_a_larger_limit_lets_a_large_answer_be_saved_whole(fetch, site, tmp_path
     assert target.read_bytes() == LISTING
 
 
-@waiting
 def test_over_the_given_limit_nothing_is_saved(fetch, site, tmp_path):
     site.routes["/list"] = Answer(200, LISTING, JSON_TYPE)
     target = tmp_path / "list.json"
@@ -44,7 +40,6 @@ def test_without_it_the_same_answer_is_over_the_usual_limit(fetch, site, tmp_pat
     assert not target.exists()
 
 
-@waiting
 @pytest.mark.parametrize("body", [b"%PDF-1.4" + b"0" * 1492, b"<p>" + b"x" * 1497])
 def test_a_smaller_limit_holds_for_a_pdf_and_a_page_alike(fetch, site, body):
     site.routes["/r"] = Answer(200, body, {"Content-Type": "application/octet-stream"})
@@ -53,7 +48,6 @@ def test_a_smaller_limit_holds_for_a_pdf_and_a_page_alike(fetch, site, body):
     assert (facts["truncated"], facts["size"]) == (True, 10)
 
 
-@waiting
 def test_an_enormous_limit_takes_no_more_room_than_the_page(fetch, site):
     site.routes["/r"] = Answer(200, b"<p>short</p>")
     code, out, _ = fetch(site.url("/r"), "--max-bytes", "9" * 30, "--json")
@@ -61,7 +55,6 @@ def test_an_enormous_limit_takes_no_more_room_than_the_page(fetch, site):
     assert (code, facts["truncated"], facts["size"]) == (0, False, 12)
 
 
-@waiting
 @pytest.mark.parametrize("text", ["0", "-5", "2.5", "2MB", "", "1_000", "\u0663"])
 def test_a_limit_that_is_not_a_whole_number_above_0_is_refused(fetch, site, text):
     code, out, err = fetch(site.url("/"), "--max-bytes", text)

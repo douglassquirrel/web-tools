@@ -6,8 +6,6 @@ import pytest
 
 from tests.site import Answer, page, redirect
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 ETAG = 'W/"abc-123"'
 CHANGED = "Fri, 25 Dec 2026 14:05:09 GMT"
 
@@ -19,7 +17,6 @@ def received(site, name):
     ]
 
 
-@waiting
 def test_the_etag_is_reported_as_given_after_last_modified(fetch, site):
     site.routes["/feed"] = page(headers={"ETag": ETAG, "Last-Modified": CHANGED})
     _, out, _ = fetch(site.url("/feed"))
@@ -30,7 +27,6 @@ def test_the_etag_is_reported_as_given_after_last_modified(fetch, site):
     assert json.loads(out)["etag"] == ETAG
 
 
-@waiting
 @pytest.mark.parametrize("headers", [{}, {"ETag": ""}])
 def test_no_etag_is_null(fetch, site, headers):
     site.routes["/feed"] = page(headers=headers)
@@ -38,7 +34,6 @@ def test_no_etag_is_null(fetch, site, headers):
     assert json.loads(out)["etag"] is None
 
 
-@waiting
 def test_a_304_to_an_etag_is_not_changed_with_its_own_exit_code(fetch, site):
     site.routes["/feed"] = Answer(304, b"", {"ETag": ETAG})
     code, out, err = fetch(site.url("/feed"), "--if-none-match", ETAG, "--json")
@@ -49,7 +44,6 @@ def test_a_304_to_an_etag_is_not_changed_with_its_own_exit_code(fetch, site):
     assert err == "fetch-page: the site says the page has not changed (HTTP 304).\n"
 
 
-@waiting
 def test_a_304_to_a_time_is_not_changed_and_the_time_is_sent_as_http_writes_it(fetch, site):
     site.routes["/feed"] = Answer(304)
     code, out, _ = fetch(site.url("/feed"), "--if-modified-since", "2026-12-25T14:05:09Z")
@@ -59,7 +53,6 @@ def test_a_304_to_a_time_is_not_changed_and_the_time_is_sent_as_http_writes_it(f
     assert received(site, "if-none-match") == [None]
 
 
-@waiting
 def test_nothing_is_saved_for_a_page_not_changed(fetch, site, tmp_path):
     site.routes["/feed"] = Answer(304)
     target = tmp_path / "feed.xml"
@@ -71,7 +64,6 @@ def test_nothing_is_saved_for_a_page_not_changed(fetch, site, tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-@waiting
 def test_a_changed_page_is_ok_and_saved_as_ever(fetch, site, tmp_path):
     site.routes["/feed"] = page(headers={"ETag": '"new"'})
     target = tmp_path / "feed.html"
@@ -82,7 +74,6 @@ def test_a_changed_page_is_ok_and_saved_as_ever(fetch, site, tmp_path):
     assert target.read_bytes() == site.routes["/feed"].body
 
 
-@waiting
 def test_both_are_sent_through_a_redirect(fetch, site):
     site.routes["/old"] = redirect("/feed")
     site.routes["/feed"] = Answer(304)
@@ -107,7 +98,6 @@ def test_neither_header_is_sent_unless_asked_for(fetch, site):
     assert received(site, "if-modified-since") == [None]
 
 
-@waiting
 @pytest.mark.parametrize(
     ("flag", "text", "why"),
     [
@@ -127,7 +117,6 @@ def test_what_cannot_be_sent_is_refused_before_any_request(fetch, site, flag, te
     assert site.requests == []
 
 
-@waiting
 def test_dry_run_shows_what_would_be_sent(fetch):
     asked = ("--if-none-match", ETAG, "--if-modified-since", "2026-12-25T14:05:09Z", "--dry-run")
     code, out, _ = fetch("https://feeds.example.test/", *asked)
@@ -140,7 +129,6 @@ def test_dry_run_shows_what_would_be_sent(fetch):
     assert would["would_send_if_modified_since"] == CHANGED
 
 
-@waiting
 def test_help_names_the_verdict_and_its_exit_code(fetch):
     _, out, _ = fetch("--help")
     assert "  not changed " in out
