@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from webtools.htmlpage import choose, decode, read_page
+from webtools.htmlpage import choose, decode, is_text, read_page
 
 EXIT_USAGE = 2
 EXIT_UNREADABLE = 3
@@ -124,6 +124,8 @@ def _as_json(block):
 def main(argv=None):
     try:
         args = _parser().parse_args(argv)
+        if args.url and not is_text(args.url):
+            raise Refusal(f"{args.url!r} cannot be read as text: give the address", EXIT_USAGE)
         body = _read(args.file)
         seems = what_it_seems(body)
         if seems:

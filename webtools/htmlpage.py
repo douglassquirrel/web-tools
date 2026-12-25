@@ -94,6 +94,11 @@ BOUNDARIES = {
     "ul",
 } | set(HEADINGS)
 CONTAINERS = ("article", "main", "role-main")
+# Python knows these, but no page is written in them: browsers do not know them.
+NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
+HALF_A_PAIR = re.compile("[\ud800-\udfff]")
+# Later Pythons refuse to read a number this long; none stands for a character.
+HUGE_CHARACTER_NUMBER = re.compile(r"&#[0-9]{500,};?")
 
 
 def kind_of(content_type, first_bytes):
@@ -110,16 +115,21 @@ def kind_of(content_type, first_bytes):
 def _codec(label):
     try:
         name = codecs.lookup(label).name
-    except LookupError:
+        b" ".decode(name, errors="replace")  # refuses a codec that is not one for text
+    except (LookupError, UnicodeError):
         return None
-    return BROWSER_NAMES.get(name, name)
+    return None if name in NOT_FOR_PAGES else BROWSER_NAMES.get(name, name)
 
 
 def decode(body, content_type=""):
     """The page's text: by its byte-order mark, its content type, its meta tag, or UTF-8.
 
-    Bytes that cannot be read become U+FFFD, so text always comes out.
+    What cannot be read becomes U+FFFD, so text always comes out, and it can be written again.
     """
+    return HALF_A_PAIR.sub("\ufffd", _decoded(body, content_type))
+
+
+def _decoded(body, content_type):
     if body.startswith(codecs.BOM_UTF8):
         return body[len(codecs.BOM_UTF8) :].decode("utf-8", errors="replace")
     if body.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
@@ -133,6 +143,11 @@ def decode(body, content_type=""):
         if found:
             label = _codec(found.group(1).decode("ascii"))
     return body.decode(label or "utf-8", errors="replace")
+
+
+def is_text(argument):
+    """Whether an argument was whole UTF-8: Python makes half a pair of a byte that was not."""
+    return not HALF_A_PAIR.search(argument)
 
 
 def tidy(text):
@@ -384,6 +399,13 @@ class _Reader(HTMLParser):
         elif tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
             self.page.canonical = self.page.canonical or attrs.get("href", "").strip()
 
+    def parse_marked_section(self, i, report=1):
+        """As Python reads <![...]>, but one it gives up on is passed over, to its '>'."""
+        try:
+            return super().parse_marked_section(i, report)
+        except (NotImplementedError, AssertionError):  # which of the two varies by version
+            return self.parse_bogus_comment(i, report)
+
     def close(self):
         super().close()
         self._flush()
@@ -392,7 +414,7 @@ class _Reader(HTMLParser):
 def read_page(body, content_type=""):
     """Read an HTML body (bytes) into a Page."""
     reader = _Reader()
-    reader.feed(decode(body, content_type))
+    reader.feed(HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type)))
     reader.close()
     page = reader.page
     page.title = page.title or page.og_title or page.first_h1

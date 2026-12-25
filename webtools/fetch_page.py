@@ -12,7 +12,7 @@ import sys
 from email.utils import format_datetime, parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlsplit
 
-from webtools.htmlpage import kind_of, read_page
+from webtools.htmlpage import is_text, kind_of, read_page
 
 EXIT_USAGE = 2
 EXIT_TRUNCATED = 8
@@ -151,6 +151,8 @@ def check_address(address):
         raise UsageError(
             f"{address!r} is not one address (it has a space or a line break): give one address"
         )
+    if not is_text(address):
+        raise UsageError(f"{address!r} cannot be read as text: give one address")
     if not _is_web(address):
         raise UsageError(
             f"{address!r} cannot be fetched: only http and https addresses are, "
@@ -518,12 +520,19 @@ def _read_up_to(response, limit):
 
 def _get_once(url, timeout, extra, max_bytes):
     parts = urlsplit(url)
+    # Given no port, http.client looks for one in the host, and takes the end of an IPv6 one for it.
+    port = parts.port
     if parts.scheme.lower() == "https":
         connection = http.client.HTTPSConnection(
-            parts.hostname, parts.port, timeout=timeout, context=ssl.create_default_context()
+            parts.hostname,
+            443 if port is None else port,
+            timeout=timeout,
+            context=ssl.create_default_context(),
         )
     else:
-        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
+        connection = http.client.HTTPConnection(
+            parts.hostname, 80 if port is None else port, timeout=timeout
+        )
     target = quote(parts.path or "/", safe=PATH_SAFE)
     if parts.query:
         target += "?" + quote(parts.query, safe=QUERY_SAFE)

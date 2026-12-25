@@ -8,8 +8,6 @@ import pytest
 from tests.site import Answer, page
 from webtools import fetch_page, page_text, save_page
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 LONG = "words " * 150
 ODD = {
     "section": Answer(200, f"<html><p>{LONG}</p><![ if IE]><p>end</p></html>".encode()),
@@ -24,7 +22,6 @@ ODD = {
 }
 
 
-@waiting
 def test_a_list_keeps_every_odd_page_with_its_text(save, site, folders, tmp_path):
     sources, text = folders
     site.routes.update({f"/{name}": answer for name, answer in ODD.items()})
@@ -37,7 +34,6 @@ def test_a_list_keeps_every_odd_page_with_its_text(save, site, folders, tmp_path
         assert "words words" in (text / f"{name}.html.txt").read_text(encoding="utf-8")
 
 
-@waiting
 @pytest.mark.parametrize("name", sorted(ODD))
 def test_fetch_page_reports_an_odd_page(fetch, site, name):
     site.routes["/p"] = ODD[name]
@@ -46,7 +42,6 @@ def test_fetch_page_reports_an_odd_page(fetch, site, name):
     out.encode("utf-8")  # as printing it does
 
 
-@waiting
 def test_a_list_goes_on_past_a_page_that_fails_in_a_way_nobody_foresaw(
     save, site, folders, tmp_path, monkeypatch
 ):
@@ -71,14 +66,12 @@ def test_a_list_goes_on_past_a_page_that_fails_in_a_way_nobody_foresaw(
     assert (sources / "good.html").exists()
 
 
-@waiting
 def test_an_address_with_a_byte_that_is_not_utf_8_is_a_usage_error(fetch):
     code, out, err = fetch("http://127.0.0.1:9/\udcff")
     assert (code, out) == (2, "")
     assert "cannot be read as text" in err
 
 
-@waiting
 def test_page_text_refuses_such_an_address_too(capsys, tmp_path):
     saved = tmp_path / "p.html"
     saved.write_text("<html><p>words</p></html>")
@@ -88,7 +81,6 @@ def test_page_text_refuses_such_an_address_too(capsys, tmp_path):
     assert "cannot be read as text" in err
 
 
-@waiting
 def test_a_name_with_a_null_character_is_a_bad_line_and_the_list_goes_on(
     save, site, folders, tmp_path
 ):
@@ -102,7 +94,6 @@ def test_a_name_with_a_null_character_is_a_bad_line_and_the_list_goes_on(
     assert (sources / "good.html").exists()
 
 
-@waiting
 def test_a_folder_that_cannot_be_read_is_a_usage_error(save, site, folders):
     sources, text = folders
     os.chmod(text, 0)
@@ -130,7 +121,6 @@ class Connection:
         pass
 
 
-@waiting
 @pytest.mark.parametrize(
     ("address", "asked"),
     [

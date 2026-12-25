@@ -294,8 +294,7 @@ saved 1 of 2 (1 with short text); not saved 1: broken 1
 ## Errors and exit codes
 
 Every failure is one plain line on standard error starting with the command's name, and an exit
-code of its own. No command should ever print a Python traceback; the cases known to remain are under
-"Known limitations".
+code of its own. No command should ever print a Python traceback; one that does has a fault.
 
 ### fetch-page
 
@@ -330,7 +329,7 @@ For one page:
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | Saved | |
-| 2 | Usage error, nothing fetched: a `NAME.*` that exists in either folder (named), a name that is not a plain file name, a folder that does not exist, not one http(s) address | Choose another name, or correct the command. |
+| 2 | Usage error, nothing fetched: a `NAME.*` that exists in either folder (named), a name that is not a plain file name, a folder that does not exist or cannot be read, not one http(s) address | Choose another name, or correct the command. |
 | 3, 4, 5, 6, 7, 8 | Not saved: refused, broken, unreachable, could not tell (or neither a page nor a PDF), later, over the cap, as for `fetch-page` | Save the page from a browser if it is needed. |
 | 9 | Could not write; nothing was left | Read the message (no room, no permission). |
 | 10 | Saved, but under 100 words of text | Check it; save it from a browser if the text is missing. |
@@ -338,7 +337,8 @@ For one page:
 | 130 | Stopped with Ctrl-C | |
 
 With `--from`: 0 when every page was saved, 1 when any page was not or a line was not a
-`URL NAME` pair (the tally says which), 2 for a usage error.
+`URL NAME` pair (the tally says which), 2 for a usage error. No one page ends the list: one that fails in
+a way `save-page` does not know is `failed` in the tally, with the reason on its line.
 
 ## Testing
 
@@ -347,7 +347,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (488 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (523 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -387,9 +387,6 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
-- A few odd pages still stop a command with a Python traceback, exit 1, and end a `save-page --from`
-  list there: a character set that is not one for text (`charset=hex`), one that gives broken characters
-  (`utf-7` can), and a malformed `<![ ...` section. An IPv6 address needs its port written out.
 
 ## Notes for users
 
@@ -423,6 +420,12 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   timeout are now usage errors, exit 2, and the redirect is `could not tell`, exit 6. `--timeout` takes
   at most a day (86400). Of a page cut short, the tests for small pages are tried only where they can be
   trusted.
+- 25 December 2026: mended: odd pages that stopped every command with a Python traceback are now read: a
+  malformed `<![ ...>` section is passed over, a character set that is not one for pages (`charset=hex`)
+  counts as unknown, and what cannot be read becomes U+FFFD. `save-page` left such a page without its
+  text file once; it no longer does. `save-page --from` goes on past any page that fails. An address that
+  is not UTF-8, a name with a null character and a folder that cannot be read are usage errors. An IPv6
+  address no longer needs its port written out.
 
 ## Contributing
 

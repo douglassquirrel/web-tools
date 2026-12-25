@@ -78,7 +78,7 @@ def test_https_checks_the_certificate_and_a_failure_is_could_not_tell(fetch, mon
     monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", FakeHTTPS)
     code, result, _err = result_of(fetch, "https://secure.example.test/p", "--timeout", "7")
     made = FakeHTTPS.made[0]
-    assert (made["host"], made["port"], made["timeout"]) == ("secure.example.test", None, 7.0)
+    assert (made["host"], made["port"], made["timeout"]) == ("secure.example.test", 443, 7.0)
     assert made["context"].verify_mode == ssl.CERT_REQUIRED and made["context"].check_hostname
     assert (code, result["verdict"]) == (6, "could not tell")
     assert "the secure connection failed" in result["detail"]

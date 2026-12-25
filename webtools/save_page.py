@@ -195,12 +195,13 @@ def save_one(url, name, into, text_into, timeout, clock):
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
     text, scope, words, page_words = _text_of(result, body)
+    text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
         _write_new(page_path, body)
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
     try:
-        _write_new(text_path, text.encode("utf-8"))
+        _write_new(text_path, text_bytes)
     except WriteFailed as problem:
         os.remove(page_path)
         why = f"{problem}; {page_path} was removed again, so nothing was left."
@@ -225,6 +226,10 @@ def save_one(url, name, into, text_into, timeout, clock):
 def check_folder(path):
     if not os.path.isdir(path):
         raise UsageError(f"{path} is not a folder: make it first, or name another")
+    try:
+        os.listdir(path)  # name_taken must be able to
+    except OSError as problem:
+        raise UsageError(f"{path} cannot be read: {problem.strerror}") from None
 
 
 def check_name_form(name):
@@ -233,6 +238,8 @@ def check_name_form(name):
         raise UsageError(
             f"{name!r} must be a plain file name: not empty, no '/', not starting with '.'"
         )
+    if "\0" in name:
+        raise UsageError(f"{name!r} has a null character, which no file name can hold")
 
 
 def name_taken(name, into, text_into):
@@ -247,7 +254,9 @@ def name_taken(name, into, text_into):
     return None
 
 
+FAILED = 1  # in a list, a page that failed in a way save-page does not know
 NOT_SAVED_AS = {
+    FAILED: "failed",
     3: "refused",
     4: "broken",
     5: "unreachable",
@@ -311,7 +320,11 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
         if same_host(previous, url):
             sleep(PAUSE)
         previous = url
-        outcome = save_one(url, name, into, text_into, timeout, clock)
+        try:
+            outcome = save_one(url, name, into, text_into, timeout, clock)
+        except Exception as problem:  # noqa: BLE001 -- one page nobody foresaw must not end the list
+            why = f"save-page failed on it ({type(problem).__name__}: {problem}). {BROWSER}"
+            outcome = _not_saved(name, FAILED, why)
         if outcome.saved:
             saved += 1
             short += outcome.code == EXIT_SHORT_TEXT
