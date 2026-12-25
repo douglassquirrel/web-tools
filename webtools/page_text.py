@@ -4,7 +4,14 @@ import argparse
 import os
 import sys
 
-from webtools.htmlpage import choose, is_text, read_page, what_it_seems
+from webtools.htmlpage import (
+    choose,
+    is_text,
+    read_page,
+    said_of,
+    what_it_seems,
+    words_left_out,
+)
 from webtools.output import print_json, showable
 
 EXIT_USAGE = 2
@@ -14,13 +21,16 @@ EXIT_STOPPED = 130
 
 HELP_EPILOG = """\
 output:
-  A header (url, title, author, scope), a blank line, then each block as a paragraph:
+  A header (url, title, author, scope, left_out), a blank line, then each block as a paragraph:
   headings as "#" marks to their level, list items as "- ", quotes as "> ", links as their text.
   Only the page's own article is given: the innermost <article>, <main> or role="main" that
   holds the headline (the first h1); with no headline, the first <main>, else the <article>
   with the most words. scope says which: "article", "main", or "whole page" when the page
-  marks none (or with --whole).
-  --json gives one object: url, title, author, scope, and blocks, each with kind (heading,
+  marks none (or with --whole). left_out says how many words of the page are not in the text, and
+  where they stood (outside the article, in menus ...).
+  A raised figure is given as 10^6, a lowered one as CO_2, a footnote'"'"'s link as [4], and a formula as
+  [formula].
+  --json gives one object: url, title, author, scope, left_out (numbers), and blocks, each with kind (heading,
   paragraph, list item, quote), level (headings only), text, links (text and href),
   in_article, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
   the run begins in text).
@@ -118,6 +128,7 @@ def main(argv=None):
         print("page-text: stopped.", file=sys.stderr)
         return EXIT_STOPPED
     scope, blocks = choose(page, whole=args.whole)
+    left_out = words_left_out(page, blocks)
     header = {
         "url": args.url or page.canonical or page.og_url or None,
         "title": page.title or None,
@@ -125,9 +136,11 @@ def main(argv=None):
         "scope": scope,
     }
     if args.json:
+        header["left_out"] = left_out
         header["blocks"] = [_as_json(block) for block in blocks]
         print_json(header)
         return 0
+    header["left_out"] = said_of(left_out, scope)
     print(plain_text(header, blocks), end="")
     return 0
 

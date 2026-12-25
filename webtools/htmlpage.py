@@ -7,6 +7,8 @@ import codecs
 import re
 from html.parser import HTMLParser
 
+from webtools.inline import RAISED, set_out, tidy
+
 META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 TYPE_CHARSET = re.compile(r"charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 HTML_START = (b"<!doctype html", b"<html", b"<head", b"<body")
@@ -35,7 +37,6 @@ SKIPPED = {
     "math",
     "nav",
     "aside",
-    "form",
     "button",
     "iframe",
     "select",
@@ -46,6 +47,19 @@ SKIPPED = {
 }
 # The site's own header and footer: left out, except inside the article (a headline, a byline).
 SITE_PARTS = {"header", "footer"}
+# Where words were that are left out. What no one reads as words (a script, a drawing) is not counted.
+PLACES = ("menus", "asides", "header_and_footer", "controls", "hidden")
+PLACE_OF = {
+    "nav": "menus",
+    "aside": "asides",
+    "header": "header_and_footer",
+    "footer": "header_and_footer",
+    "button": "controls",
+    "select": "controls",
+    "textarea": "controls",
+}
+NO_WORDS = {"head", "script", "style", "template", "svg", "math", "iframe", "object", "canvas"}
+FORMULA = "[formula]"
 VOID = {
     "area",
     "base",
@@ -188,10 +202,6 @@ def _without_controls(text):
     return CONTROLS.sub("\ufffd", text)
 
 
-def tidy(text):
-    return " ".join(text.split())
-
-
 def _tidy_with_bold(parts):
     """The tidied text of [(text, is_bold)] pieces, as tidy() gives it, and its bold runs.
 
@@ -248,6 +258,7 @@ class Page:
         self.og_url = ""
         self.blocks = []
         self.has_article = False
+        self.left_out = dict.fromkeys(PLACES, 0)  # words not given, by where they stood
 
 
 class _Open:
@@ -266,10 +277,12 @@ class _Reader(HTMLParser):
         self.page = Page()
         self.open = []
         self.skipping = 0
+        self.place = None  # where the words now skipped stand
+        self.wordless = 0
         self.counts = dict.fromkeys(CONTAINERS, 0)
-        self.parts = []
-        self.links = []
-        self.link = None
+        self.parts = []  # the tokens of the block being read, for set_out
+        self.begun = False  # whether any text of it has come
+        self.link = None  # the address of the open link
         self.title_parts = None
         self.title_done = False
         self.title_alone = False  # whether only the words of an open title came since its tag
@@ -302,7 +315,10 @@ class _Reader(HTMLParser):
             self.counts[container] += 1
         self.open.append(element)
         if skips:
+            if not self.skipping:
+                self.place = PLACE_OF.get(tag, "hidden")
             self.skipping += 1
+            self.wordless += tag in NO_WORDS
 
     def _pop_to(self, tag):
         """Close everything up to and including the last open `tag` (which must be open)."""
@@ -310,6 +326,9 @@ class _Reader(HTMLParser):
             element = self.open.pop()
             if element.skips:
                 self.skipping -= 1
+                self.wordless -= element.tag in NO_WORDS
+            elif element.tag in RAISED and not self.skipping:
+                self.parts.append(("close", element.tag, None))
             if element.tag == tag:
                 return
 
@@ -350,22 +369,16 @@ class _Reader(HTMLParser):
         return tuple((e.container, e.number) for e in self.open if e.container)
 
     def _flush(self):
-        if self.link is not None and self.link["parts"]:
-            self._end_link()
-            self.link = {"href": self.link_href, "parts": []}
-        text, bold_runs = _tidy_with_bold(self.parts)
+        pieces, links = set_out(self.parts)
+        text, bold_runs = _tidy_with_bold(pieces)
         if text:
             kind, level = self.kind_at_start
-            block = Block(kind, level, text, self.links, self.inside_at_start)
+            block = Block(kind, level, text, links, self.inside_at_start)
             block.styles = [{"style": "bold", "text": t, "start": s} for t, s in bold_runs]
             self.page.blocks.append(block)
-        self.parts = []
-        self.links = []
-
-    def _end_link(self):
-        text = tidy("".join(self.link["parts"]))
-        if text:
-            self.links.append({"text": text, "href": self.link["href"]})
+        # A link still open goes on in the next block; a raised figure does not.
+        self.parts = [] if self.link is None else [("open", "a", self.link)]
+        self.begun = False
 
     # -- the parser's calls -------------------------------------------------------------------
 
@@ -374,7 +387,7 @@ class _Reader(HTMLParser):
         self.title_alone = False
         self._read_head(tag, attrs)
         if tag == "title" and self.title_parts == []:
-            text_before = "".join(text for text, _ in self.parts).strip()
+            text_before = "".join(value for what, value, _ in self.parts if what == "text").strip()
             inside = {element.tag for element in self.open} - {"html", "body"}
             self.title_alone = not text_before and not inside
         if tag in BOUNDARIES:
@@ -383,11 +396,15 @@ class _Reader(HTMLParser):
         if tag == "br" and not self.skipping:
             self._text(" ")
         if tag == "a" and not self.skipping:
-            self.link_href = attrs.get("href", "")
-            self.link = {"href": self.link_href, "parts": []}
+            self.link = attrs.get("href", "")
+            self.parts.append(("open", "a", self.link))
+        if tag == "math" and not self.skipping:
+            self._text(FORMULA)
         if tag in VOID:
             return
         self._push(tag, attrs)
+        if tag in RAISED and not self.skipping:
+            self.parts.append(("open", tag, None))
         if tag == "h1" and not self.h1_done and not self.skipping:
             self.h1_parts = []
 
@@ -395,6 +412,7 @@ class _Reader(HTMLParser):
         if tag == "title" and self.title_parts is not None:
             if self.title_alone:
                 self.parts = []  # nothing but the title came since: it is not text as well
+                self.begun = False
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
@@ -403,7 +421,7 @@ class _Reader(HTMLParser):
             self.h1_parts = None
             self.h1_done = True
         if tag == "a" and self.link is not None:
-            self._end_link()
+            self.parts.append(("close", "a", None))
             self.link = None
         if not self._is_open(tag):
             return
@@ -422,18 +440,19 @@ class _Reader(HTMLParser):
         if self.title_parts is not None:
             self.title_parts.append(data)
         if self.skipping:
+            if not self.wordless:
+                self.page.left_out[self.place] += len(data.split())
             return
         if self.h1_parts is not None:
             self.h1_parts.append(data)
         self._text(data)
 
     def _text(self, data):
-        if not self.parts:
+        if not self.begun:
+            self.begun = True
             self.kind_at_start = self._kind()
             self.inside_at_start = self._inside()
-        self.parts.append((data, any(e.tag in BOLD for e in self.open)))
-        if self.link is not None:
-            self.link["parts"].append(data)
+        self.parts.append(("text", data, any(e.tag in BOLD for e in self.open)))
 
     def _read_head(self, tag, attrs):
         """The title, the author and the address, wherever their tags are."""
@@ -532,3 +551,36 @@ def choose(page, whole=False):
         return "whole page", list(page.blocks)
     scope = "article" if own[0] == "article" else "main"
     return scope, [b for b in page.blocks if b.in_article]
+
+
+def _count(blocks):
+    return sum(len(block.text.split()) for block in blocks)
+
+
+def words_left_out(page, taken):
+    """How many words of the page are not in the blocks taken, by where they stood."""
+    return {"outside": _count(page.blocks) - _count(taken), **page.left_out}
+
+
+SAID_OF_PLACES = (
+    ("menus", "in menus"),
+    ("asides", "in asides"),
+    ("header_and_footer", "in the site's header and footer"),
+    ("controls", "in buttons and boxes"),
+    ("hidden", "hidden"),
+)
+
+
+def said_of(left_out, scope):
+    """The same in words, or "" where nothing was left out."""
+    outside = "outside the article" if scope == "article" else "outside the main part"
+    said = [
+        f"{left_out[place]} {words}"
+        for place, words in (("outside", outside), *SAID_OF_PLACES)
+        if left_out[place]
+    ]
+    if not said:
+        return ""
+    number, _, rest = said[0].partition(" ")
+    said[0] = f"{number} {'word' if number == '1' else 'words'} {rest}"
+    return ", ".join(said)

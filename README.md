@@ -205,15 +205,24 @@ redirect the output where you want it.
   gives the whole page. The header's `scope` says which: `article`, `main` or `whole page`. So a
   page whose related-story cards are `<article>` elements still gives its story. It does not guess
   where an unmarked article is.
-- **Left out:** scripts, styles, menus (`nav`), `aside`, forms, buttons, frames, `svg`, anything
-  `hidden` or `aria-hidden`, and the site's `header` and `footer` (but a `header` or `footer`
-  inside the article is kept, for its headline or byline).
+- **Left out:** scripts, styles, menus (`nav`), `aside`, buttons, menus to choose from and boxes to write in
+  (`button`, `select`, `textarea`), frames, `svg`, anything `hidden` or `aria-hidden`, and the site's
+  `header` and `footer` (but a `header` or `footer` inside the article is kept, for its headline or byline).
+- **What is left out is counted,** so that you know when to look: `left_out` says how many words of the page
+  are not in the text, and where they stood: "3000 words outside the article, 240 in menus". With
+  `--json` it is an object of numbers: `outside`, `menus`, `asides`, `header_and_footer`, `controls` and
+  `hidden`. Scripts, styles and drawings are not counted.
+- **Raised and lowered figures** never run into what stands before them: `10<sup>6</sup>` gives `10^6`,
+  `CO<sub>2</sub>` gives `CO_2`, `2<sup>n + 1</sup>` gives `2^(n + 1)`, and a footnote's mark that is a link
+  gives `[4]`. Raised letters that end a word or a number stay as they are: `19th`, `1er`, `BrandTM`. A
+  footnote's mark that is no link cannot be told from a power: `2019^4`.
+- **A formula** (`math`) leaves `[formula]` where it stood.
 - **Kept,** in the page's order: headings with their level, paragraphs, list items and block
   quotes. Text loose in a `div` becomes a paragraph of its own.
 - **The character set** comes from a byte-order mark, else the page's `<meta>` tag, else UTF-8.
   Bytes that cannot be read become `�`, so text always comes out.
 
-The plain output is a header (`url`, `title`, `author`, `scope`), a blank line, then each block as
+The plain output is a header (`url`, `title`, `author`, `scope`, `left_out`), a blank line, then each block as
 a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
 its text. In `--json`, each block has `kind` (`heading`, `paragraph`, `list item`, `quote`),
 `level` (headings only), `text`, `links` (each `text` and `href`), `in_article` and `styles`; a
@@ -229,6 +238,7 @@ url: https://gazette.example.org/harbour
 title: Harbour reopens | Example Gazette
 author: Sam Reporter
 scope: article
+left_out: 1 word in menus, 3 in the site's header and footer
 
 # Harbour reopens
 
@@ -241,7 +251,7 @@ The harbour reopened on Monday, the council said.
 - Parking is free until March
 
 $ page-text story.html --json
-{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "styles": []}]}
+{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "left_out": {"outside": 0, "menus": 1, "asides": 0, "header_and_footer": 3, "controls": 0, "hidden": 0}, "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "styles": []}]}
 ```
 
 ### save-page
@@ -256,7 +266,7 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 
 | What came back | What it writes |
 |---|---|
-| An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`, `detail`), a blank line, then the text as `page-text` gives it |
+| An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`, `detail`, `left_out`), a blank line, then the text as `page-text` gives it |
 | An `ok` PDF | `DIR/NAME.pdf`, and no text file (it says so): make its text with a PDF tool |
 | An `ok` answer that is neither (an image, plain text), also where the site calls it a web page | Nothing |
 | Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
@@ -274,6 +284,7 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   page. When the page came from another address, the line says so ("sent on to ADDRESS: check that it is
   the page"), and the tally counts it ("1 sent on"). A change from http to https, of `www.` or of a last
   `/` is not counted. The page is saved, and the exit code stays, since most such moves are honest.
+- **What was left out is said** on the line and in the text file's header, in words, as `page-text` counts it.
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
@@ -292,7 +303,7 @@ Against the same invented page, in a folder with `sources/text/` made:
 ```console
 $ save-page http://127.0.0.1:8765/story.html --name harbour-1 --into sources --text-into sources/text
 save-page: harbour-1 has only 20 words of text: the page may build its text with JavaScript. Check it, and save it from a browser if the text is missing.
-saved sources/harbour-1.html and sources/text/harbour-1.html.txt (article, 20 words)
+saved sources/harbour-1.html and sources/text/harbour-1.html.txt (article, 20 words); left out: 1 word in menus, 3 in the site's header and footer
 
 $ cat sources/text/harbour-1.html.txt
 url: http://127.0.0.1:8765/story.html
@@ -304,6 +315,7 @@ scope: article
 author: Sam Reporter
 words: 20
 detail: 
+left_out: 1 word in menus, 3 in the site's header and footer
 
 # Harbour reopens
 
@@ -321,7 +333,7 @@ http://127.0.0.1:8765/story.html harbour
 http://127.0.0.1:8765/gone.html missing
 
 $ save-page --from list.txt --into sources --text-into sources/text
-saved sources/harbour.html and sources/text/harbour.html.txt (article, 20 words); short text: check it in a browser
+saved sources/harbour.html and sources/text/harbour.html.txt (article, 20 words); left out: 1 word in menus, 3 in the site's header and footer; short text: check it in a browser
 not saved missing: broken (HTTP 404). Nothing was saved; save it from a browser if it is needed.
 saved 1 of 2 (1 with short text); not saved 1: broken 1
 ```
@@ -388,7 +400,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (805 tests, about 12 seconds) needs no network: every fetch is from a test server on
+The suite (867 tests, about 13 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -506,6 +518,12 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: a redirect to an address written in raw UTF-8 (`/café`) went to a wrong one. A web
   page that its site calls a PDF is read and saved as a page. Ctrl-C at the moment a file could not be
   written stops a list, and no longer says that the file was saved.
+- 25 December 2026: the text of some pages changes. A raised or lowered figure no longer runs into what stands
+  before it (`10^6`, which was `106`; `CO_2`; `[4]` for a footnote's link), a formula leaves `[formula]`, and
+  the text in a form is kept: a page all in one form came out empty. Word counts change a little on such
+  pages. Text files made before are as they were.
+- 25 December 2026: `page-text` and `save-page` say how many words they left out, and where they stood: a new
+  header line, `left_out`, after the others; the same name in `--json`; and words on `save-page`'s line.
 
 ## Contributing
 

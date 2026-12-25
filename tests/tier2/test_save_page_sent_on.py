@@ -107,7 +107,7 @@ def test_a_doubt_is_in_the_header_of_the_text_file(save, endless, folders):
 def test_a_page_without_a_doubt_has_an_empty_detail_after_the_names_there_were(save, site, folders):
     site.routes["/p"] = page(text=LONG)
     run_one(save, site.url("/p"), folders)
-    names = "url final_url fetched_at title status scope author words detail"
+    names = "url final_url fetched_at title status scope author words detail left_out"
     assert " ".join(header(folders)) == names
     assert header(folders)["detail"].strip() == ""
 

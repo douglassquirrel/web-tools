@@ -13,7 +13,6 @@ def links(html):
     return [link for block in read_page(f"<body>{html}".encode()).blocks for link in block.links]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -40,7 +39,6 @@ def test_a_raised_or_lowered_figure_is_marked(html, expected):
     assert text(f"<p>{html}</p>") == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -77,7 +75,6 @@ def test_what_is_not_misread_stays_as_it_was(html, expected):
     assert text(f"<p>{html}</p>") == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_words_of_a_link_agree_with_the_text():
     assert links('<p><a href="/w">H<sub>2</sub>O at 10<sup>6</sup> Pa</a></p>') == [
         {"text": "H_2O at 10^6 Pa", "href": "/w"}
@@ -86,7 +83,6 @@ def test_the_words_of_a_link_agree_with_the_text():
     assert links('<p>2019<a href="#n"><sup>4</sup></a></p>') == [{"text": "4", "href": "#n"}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_bold_runs_still_begin_where_they_say():
     block = read_page(b"<p>10<sup>6</sup> <b>big<sup>2</sup> cells</b> and <b>so</b></p>").blocks[0]
     assert block.text == "10^6 big^2 cells and so"
@@ -96,20 +92,18 @@ def test_bold_runs_still_begin_where_they_say():
     assert [s["text"] for s in block.styles] == ["big^2 cells", "so"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
         ("<p>10<sup>6 cells were seen</p><p>Next</p>", "10^6 cells were seen\nNext"),
         ("<p>10<sup>6</p>", "10^6"),
-        ('<p>so<a href="#n"><sup>4</p><p>on</p>', "so^4\non"),
+        ('<p>so<a href="#n"><sup>4</p><p>on</p>', "so[4]\non"),
     ],
 )
 def test_a_figure_whose_tags_are_not_in_order_loses_no_text(html, expected):
     assert text(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_many_raised_figures_are_read_in_good_time():
     import time
 
@@ -122,7 +116,6 @@ def test_many_raised_figures_are_read_in_good_time():
 # Formulas and forms.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_formula_leaves_a_word_where_it_stood():
     html = "<p>the rate is <math><mi>r</mi><mo>=</mo><mn>5</mn></math> a year</p>"
     assert text(html) == "the rate is [formula] a year"
@@ -132,7 +125,6 @@ def test_a_hidden_formula_leaves_none():
     assert text("<p>a <span hidden><math><mi>r</mi></math></span> b</p>") == "a b"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_all_in_one_form_is_read_without_its_controls():
     html = (
         '<form action="/"><input type="hidden" value="x"><h1>Harbour</h1><p>It reopened.</p>'
@@ -141,7 +133,6 @@ def test_a_page_all_in_one_form_is_read_without_its_controls():
     assert text(html) == "Harbour\nIt reopened."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_form_never_closed_loses_nothing_after_it():
     assert text("<div><form><button>Go</button><p>one</p></div><p>two</p>") == "one\ntwo"
 
@@ -149,7 +140,6 @@ def test_a_form_never_closed_loses_nothing_after_it():
 # What is left out is counted.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_words_left_out_are_counted_by_where_they_stood():
     html = (
         "<header>Site name here</header><nav><a href='/'>Home</a> <a href='/n'>News</a></nav>"
@@ -167,7 +157,6 @@ def test_the_words_left_out_are_counted_by_where_they_stood():
     }
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_with_nothing_left_out_counts_none():
     assert set(read_page(b"<p>words</p>").left_out.values()) == {0}
 
@@ -186,3 +175,15 @@ def test_a_mark_in_brackets_of_its_own_gets_no_more(mark):
 )
 def test_tags_that_raise_nothing_change_nothing(html, expected):
     assert text(html) == expected
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ('x<sup><a name="r">2</a></sup>', "x^2"),
+        ('so<sup><a href="#n">4</sup> on', "so[4] on"),
+        ("x<sup>1<sup>2<sup>3<sup>4<sup>5</sup></sup></sup></sup></sup>", "x^1^2^3^45"),
+    ],
+)
+def test_odd_figures_are_marked_as_well_as_they_can_be(html, expected):
+    assert text(f"<p>{html}</p>") == expected

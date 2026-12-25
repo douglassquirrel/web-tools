@@ -30,13 +30,15 @@ def test_an_article_page_is_saved_as_served_with_its_text_beside_it(save, site, 
         "author: Sam Reporter\n"
         "words: 122\n"
         "detail: \n"
+        "left_out: 1 word in menus, 1 in the site's header and footer\n"
         "\n"
         "# Harbour reopens\n"
         "\n"
         f"{WORDS}\n"
     )
     assert out == (
-        f"saved {sources / 'harbour.html'} and {text / 'harbour.html.txt'} (article, 122 words)\n"
+        f"saved {sources / 'harbour.html'} and {text / 'harbour.html.txt'} (article, 122 words); "
+        "left out: 1 word in menus, 1 in the site's header and footer\n"
     )
     assert sorted(p.name for p in sources.rglob("*")) == [
         "harbour.html",

@@ -57,6 +57,7 @@ def test_a_page_with_an_article_gives_the_header_and_the_article_text(run, story
         "title: The story | Example News\n"
         "author: Ann Writer\n"
         "scope: article\n"
+        "left_out: 4 words outside the article, 2 in menus, 5 in the site's header and footer\n"
         "\n"
         "# The story\n"
         "\n"
@@ -87,7 +88,9 @@ def test_a_page_with_no_article_gives_the_whole_page_and_says_so(run, tmp_path):
     path = tmp_path / "plain.html"
     path.write_text("<html><body><h1>Notes</h1><p>One.</p></body></html>", encoding="utf-8")
     _code, out, _ = run(path)
-    assert out == "url: \ntitle: Notes\nauthor: \nscope: whole page\n\n# Notes\n\nOne.\n"
+    assert (
+        out == "url: \ntitle: Notes\nauthor: \nscope: whole page\nleft_out: \n\n# Notes\n\nOne.\n"
+    )
 
 
 def test_the_url_flag_wins_over_the_canonical_link(run, story):

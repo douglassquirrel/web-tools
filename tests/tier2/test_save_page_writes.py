@@ -135,6 +135,7 @@ def test_in_a_list_a_misread_page_is_said_and_counted(save, site, folders, tmp_p
     lines = out.splitlines()
     assert code == 0
     assert lines[0].endswith(
-        "(article, 5 words); perhaps misread: the whole page has 155 words; try page-text --whole"
+        "(article, 5 words); left out: 150 words outside the article; "
+        "perhaps misread: the whole page has 155 words; try page-text --whole"
     )
     assert lines[-1] == "saved 1 of 1 (1 perhaps misread)"

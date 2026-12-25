@@ -35,7 +35,6 @@ def read(tmp_path, capsys):
     return run
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_header_says_it_after_the_lines_there_were(read):
     header = read(STORY).split("\n\n")[0].splitlines()
     assert [line.split(":")[0] for line in header] == [
@@ -48,29 +47,24 @@ def test_the_header_says_it_after_the_lines_there_were(read):
     assert header[-1] == f"left_out: {SAID}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_header_line_is_empty_when_nothing_was_left_out(read):
     assert "left_out: \n" in read("<p>only this</p>")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_gives_the_counts_beside_the_names_there_were(read):
     data = json.loads(read(STORY, "--json"))
     assert list(data) == ["url", "title", "author", "scope", "left_out", "blocks"]
     assert data["left_out"] == {**NONE, "outside": 300, "menus": 2, "header_and_footer": 2}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_whole_nothing_is_outside(read):
     assert json.loads(read(STORY, "--json", "--whole"))["left_out"]["outside"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_word_is_one_word(read):
     assert "left_out: 1 word in menus\n" in read("<nav>Home</nav><p>text</p>")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_place_has_its_words(read):
     html = (
         "<aside>a</aside><button>b</button><p hidden>c</p><main><p>text here</p></main><p>out</p>"
@@ -79,7 +73,6 @@ def test_every_place_has_its_words(read):
     assert f"left_out: {said}\n" in read(html)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_save_page_says_it_on_its_line_and_in_the_text_file(save, site, folders):
     sources, text = folders
     site.routes["/p"] = Answer(200, STORY.encode())
@@ -90,7 +83,6 @@ def test_save_page_says_it_on_its_line_and_in_the_text_file(save, site, folders)
     assert header[-2:] == ["detail: ", f"left_out: {SAID}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_all_in_one_form_is_saved_whole(save, site, folders):
     sources, text = folders
     body = (

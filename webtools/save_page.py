@@ -8,7 +8,14 @@ import time
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from webtools import fetch_page
-from webtools.htmlpage import choose, is_text, read_page, what_it_seems
+from webtools.htmlpage import (
+    choose,
+    is_text,
+    read_page,
+    said_of,
+    what_it_seems,
+    words_left_out,
+)
 from webtools.newfile import write_new
 from webtools.output import held_ctrl_c, showable
 from webtools.page_text import plain_text
@@ -26,8 +33,8 @@ PAUSE = 1  # seconds, before a page from the host just fetched, in a list
 HELP_EPILOG = """\
 what it writes:
   an HTML page  DIR/NAME.html, exactly as fetched, and TEXTDIR/NAME.html.txt: a header (url,
-                final_url, fetched_at, title, status, scope, author, words, and detail: what there
-                is to doubt about the page), a blank line, then
+                final_url, fetched_at, title, status, scope, author, words, detail: what there
+                is to doubt about the page, and left_out: the words not in the text), a blank line, then
                 the text as page-text gives it (the article where the page marks one)
   a PDF         DIR/NAME.pdf, and no text file: make its text with a PDF tool
   anything else nothing, in either folder
@@ -123,6 +130,7 @@ def _text_of(result, body):
     page = read_page(body, result["content_type"] or "")
     scope, blocks = choose(page)
     words = sum(len(block.text.split()) for block in blocks)
+    left_out = said_of(words_left_out(page, blocks), scope)
     header = {
         "url": result["url"],
         "final_url": result["final_url"],
@@ -133,9 +141,10 @@ def _text_of(result, body):
         "author": page.author or None,
         "words": words,
         "detail": result["detail"],
+        "left_out": left_out,
     }
     page_words = sum(len(block.text.split()) for block in page.blocks)
-    return plain_text(header, blocks), scope, words, page_words
+    return plain_text(header, blocks), scope, words, page_words, left_out
 
 
 BROWSER = "Nothing was saved; save it from a browser if it is needed."
@@ -237,30 +246,25 @@ def _keep(result, body, name, into, text_into, doubt):
             + doubt,
             True,
         )
+    called = showable(result["content_type"] or "not given")
     if result["kind"] != "html":
-        why = (
-            "the answer is neither a web page nor a PDF "
-            f"(content type {showable(result['content_type'] or 'not given')})."
-        )
+        why = f"the answer is neither a web page nor a PDF (content type {called})."
         return _not_saved(name, EXIT_CANNOT_TELL, why)
-    called = result["content_type"] or "not given"
     seems = what_it_seems(body, result["content_type"] or "")
     if seems:
-        why = (
-            f"the site calls it a web page (content type {showable(called)}), "
-            f"but it seems to be {seems}."
-        )
+        why = f"the site calls it a web page (content type {called}), but it seems to be {seems}."
         return _not_saved(name, EXIT_CANNOT_TELL, why)
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
-    text, scope, words, page_words = _text_of(result, body)
+    text, scope, words, page_words, left_out = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
         with held_ctrl_c(f"; {page_path} and {text_path} were saved"), held_back():
             _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
-    line = f"saved {page_path} and {text_path} ({scope}, {words} words){doubt}"
+    omitted = f"; left out: {left_out}" if left_out else ""
+    line = f"saved {page_path} and {text_path} ({scope}, {words} words){omitted}{doubt}"
     if words < SHORT_TEXT and page_words >= SHORT_TEXT and page_words >= 3 * words:
         warning = (
             f"{name} may be misread: the part taken ({scope}) holds {words} words, but the whole "
