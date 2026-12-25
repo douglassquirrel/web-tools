@@ -1,12 +1,12 @@
 """page-text: the readable text of a saved web page."""
 
 import argparse
-import json
 import os
 import re
 import sys
 
 from webtools.htmlpage import choose, decode, is_text, read_page
+from webtools.output import print_json
 
 EXIT_USAGE = 2
 EXIT_UNREADABLE = 3
@@ -150,9 +150,9 @@ def main(argv=None):
     }
     if args.json:
         header["blocks"] = [_as_json(block) for block in blocks]
-        print(json.dumps(header, ensure_ascii=False))
+        print_json(header)
         return 0
-    sys.stdout.write(plain_text(header, blocks))
+    print(plain_text(header, blocks), end="")
     return 0
 
 

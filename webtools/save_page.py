@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from webtools import fetch_page
 from webtools.htmlpage import choose, is_text, read_page
+from webtools.output import held_ctrl_c
 from webtools.page_text import plain_text
 
 EXIT_USAGE = 2
@@ -165,6 +166,21 @@ def _not_saved(name, code, why):
     return Outcome(code, f"not saved {name}: {why}", saved=False)
 
 
+def _write_both(page_path, page_bytes, text_path, text_bytes):
+    """Write the page and its text, or neither: WriteFailed says what was left, which is nothing."""
+    try:
+        _write_new(page_path, page_bytes)
+    except WriteFailed as problem:
+        raise WriteFailed(f"{problem}. Nothing was saved.") from None
+    try:
+        _write_new(text_path, text_bytes)
+    except WriteFailed as problem:
+        os.remove(page_path)
+        raise WriteFailed(
+            f"{problem}; {page_path} was removed again, so nothing was left."
+        ) from None
+
+
 def save_one(url, name, into, text_into, timeout, clock):
     """Fetch one page and keep it, or keep nothing."""
     result, body = fetch_page.fetch(url, timeout, clock)
@@ -178,7 +194,8 @@ def save_one(url, name, into, text_into, timeout, clock):
     if result["kind"] == "pdf":
         pdf_path = os.path.join(into, name + ".pdf")
         try:
-            _write_new(pdf_path, body)
+            with held_ctrl_c():
+                _write_new(pdf_path, body)
         except WriteFailed as problem:
             return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
         return Outcome(
@@ -197,15 +214,10 @@ def save_one(url, name, into, text_into, timeout, clock):
     text, scope, words, page_words = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
-        _write_new(page_path, body)
+        with held_ctrl_c():
+            _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
-        return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
-    try:
-        _write_new(text_path, text_bytes)
-    except WriteFailed as problem:
-        os.remove(page_path)
-        why = f"{problem}; {page_path} was removed again, so nothing was left."
-        return _not_saved(name, EXIT_WRITE_FAILED, why)
+        return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
     line = f"saved {page_path} and {text_path} ({scope}, {words} words)"
     if words < SHORT_TEXT and page_words >= SHORT_TEXT and page_words >= 3 * words:
         warning = (

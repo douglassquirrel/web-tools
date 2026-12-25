@@ -79,7 +79,6 @@ def test_a_cdata_section_is_read_as_before():
     assert words(read_page(b"<html><p>one<![CDATA[ a > b ]]></p><p>two</p></html>")) == "one two"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     ("body", "title", "text"),
     [
@@ -94,7 +93,6 @@ def test_a_title_outside_a_head_is_the_title_and_not_text(body, title, text):
     assert (page.title, words(page)) == (title, text)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("piece", ["<![", "<!", "<a ", "</", "<?", "<![CDATA[>"])
 def test_markup_never_closed_is_not_looked_at_piece_by_piece(monkeypatch, piece):
     looked = []

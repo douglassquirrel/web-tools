@@ -96,6 +96,7 @@ BOUNDARIES = {
 CONTAINERS = ("article", "main", "role-main")
 # Python knows these, but no page is written in them: browsers do not know them.
 NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
+FEW = 100  # pieces of markup never closed, at the end of a page
 HALF_A_PAIR = re.compile("[\ud800-\udfff]")
 # Later Pythons refuse to read a number this long; none stands for a character.
 HUGE_CHARACTER_NUMBER = re.compile(r"&#[0-9]{500,};?")
@@ -334,6 +335,7 @@ class _Reader(HTMLParser):
         attrs = {k.lower(): (v or "") for k, v in attrs}
         self._read_head(tag, attrs)
         if tag in BOUNDARIES:
+            self._end_title()  # one never closed, or it would take the whole page
             self._close_implied(tag)
             self._flush()
         if tag == "br" and not self.skipping:
@@ -347,11 +349,15 @@ class _Reader(HTMLParser):
         if tag == "h1" and not self.h1_done and not self.skipping:
             self.h1_parts = []
 
-    def handle_endtag(self, tag):
-        if tag == "title" and self.title_parts is not None:
+    def _end_title(self):
+        if self.title_parts is not None:
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
+
+    def handle_endtag(self, tag):
+        if tag in ("title", "head") or tag in BOUNDARIES:
+            self._end_title()
         if tag == "h1" and self.h1_parts is not None:
             self.page.first_h1 = tidy("".join(self.h1_parts))
             self.h1_parts = None
@@ -368,6 +374,7 @@ class _Reader(HTMLParser):
     def handle_data(self, data):
         if self.title_parts is not None:
             self.title_parts.append(data)
+            return
         if self.skipping:
             return
         if self.h1_parts is not None:
@@ -411,13 +418,29 @@ class _Reader(HTMLParser):
 
     def close(self):
         super().close()
+        self._end_title()
         self._flush()
+
+
+def _never_closed_as_text(text, opening, closing):
+    """The text, with each `opening` after the last `closing` made plain text, where there are many.
+
+    Python's reader looks through the rest of the page for the end of each, which for a large page
+    of them takes minutes. A few are left to it.
+    """
+    end = text.rfind(closing) + 1
+    if text.count(opening, end) <= FEW:
+        return text
+    return text[:end] + text[end:].replace(opening, opening.replace("<", "&lt;"))
 
 
 def read_page(body, content_type=""):
     """Read an HTML body (bytes) into a Page."""
+    text = HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type))
+    text = _never_closed_as_text(text, "<![CDATA[", "]]>")
+    text = _never_closed_as_text(text, "<", ">")
     reader = _Reader()
-    reader.feed(HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type)))
+    reader.feed(text)
     reader.close()
     page = reader.page
     page.title = page.title or page.og_title or page.first_h1

@@ -3,7 +3,6 @@
 import argparse
 import datetime
 import http.client
-import json
 import os
 import re
 import socket
@@ -13,6 +12,7 @@ from email.utils import format_datetime, parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import is_text, kind_of, read_page
+from webtools.output import held_ctrl_c, print_json
 
 EXIT_USAGE = 2
 EXIT_TRUNCATED = 8
@@ -356,7 +356,7 @@ def main(argv=None, clock=None):
             }
             for name, value in conditions:
                 would["would_send_" + name.lower().replace("-", "_")] = value
-            print(json.dumps(would, ensure_ascii=False))
+            print_json(would)
         else:
             print(f"would fetch: {args.url}")
             print(f"would send User-Agent: {agent}")
@@ -382,8 +382,12 @@ def main(argv=None, clock=None):
         code = EXIT_TRUNCATED
     elif args.save:
         try:
-            _save(args.save, body)
+            with held_ctrl_c():
+                _save(args.save, body)
             result["saved"] = args.save
+        except KeyboardInterrupt:
+            print(f"fetch-page: stopped; {args.save} was saved.", file=sys.stderr)
+            return EXIT_STOPPED
         except SaveFailed as problem:
             warning = str(problem)
             code = EXIT_SAVE_FAILED
@@ -705,7 +709,7 @@ def _shown(value):
 
 def _report(result, as_json):
     if as_json:
-        print(json.dumps(result, ensure_ascii=False))
+        print_json(result)
     else:
         for field in FIELDS:
             print(f"{field}: {_shown(result[field])}")

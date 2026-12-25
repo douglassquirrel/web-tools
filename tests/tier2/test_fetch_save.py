@@ -168,7 +168,6 @@ def test_a_save_that_fails_part_way_leaves_no_partial_file(fetch, site, tmp_path
     assert not target.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_saving_waits_until_the_file_is_whole(fetch, site, tmp_path, monkeypatch):
     site.routes["/p"] = page()
     target = tmp_path / "p.html"

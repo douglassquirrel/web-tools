@@ -296,6 +296,10 @@ saved 1 of 2 (1 with short text); not saved 1: broken 1
 Every failure is one plain line on standard error starting with the command's name, and an exit
 code of its own. No command should ever print a Python traceback; one that does has a fault.
 
+Any command ends quietly with exit 141 when its output is closed early (`page-text page.html | head -1`).
+Where the terminal cannot show a character, plain output has `?` in its place, and `--json` escapes it,
+so that nothing is lost.
+
 ### fetch-page
 
 | Exit | Meaning | What to do |
@@ -310,7 +314,7 @@ code of its own. No command should ever print a Python traceback; one that does 
 | 8 | ok, but over the cap, so nothing was saved | The page is larger than 2 MB (50 MB for a PDF), or than `--max-bytes`: give a larger one if you want it. |
 | 9 | ok, but saving failed (no room, no permission, or the file appeared while fetching) | Read the message; nothing was left half-written. |
 | 10 | not changed since the `etag` or time given; nothing saved | Nothing: use the copy you have. |
-| 130 | Stopped with Ctrl-C; nothing saved | |
+| 130 | Stopped with Ctrl-C; nothing saved, unless it says that the file was | |
 
 ### page-text
 
@@ -347,7 +351,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (533 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (564 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -387,8 +391,6 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
-- Two things still give a Python traceback: closing the output early (`page-text page.html | head -1`),
-  and a terminal whose character set cannot show the text.
 
 ## Notes for users
 
@@ -433,6 +435,10 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   markup from Internet Explorer, made `page-text` and `save-page` lose the text after it, sometimes the
   whole page, without a word. Read again any page whose text looked short. `fetch-page` gives
   `last_modified` again for a year of two digits (`06 Nov 94`), lost earlier the same day.
+- 25 December 2026: mended: output closed early, or to a terminal that cannot show it, no longer gives a
+  Python traceback (exit 141, and `?` or an escape). Ctrl-C while a file is being written takes effect
+  once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
+  longer given as text as well. A large page of markup never closed is read in a second or so, not minutes.
 
 ## Contributing
 

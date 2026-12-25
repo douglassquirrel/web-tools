@@ -9,8 +9,6 @@ import pytest
 
 from tests.site import page
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 FOLDER = Path(__file__).resolve().parents[2]
 ENV = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/tmp")}
 ASCII = dict(ENV, PYTHONIOENCODING="ascii")
@@ -27,7 +25,6 @@ def run(command, *arguments, env=ENV):
     return done.returncode, done.stdout, done.stderr
 
 
-@waiting
 @pytest.mark.parametrize("flags", [[], ["--json"]])
 def test_page_text_ends_quietly_when_its_output_is_closed(tmp_path, flags):
     saved = tmp_path / "long.html"
@@ -45,7 +42,6 @@ def test_page_text_ends_quietly_when_its_output_is_closed(tmp_path, flags):
     assert (code, err) == (141, b"")
 
 
-@waiting
 @pytest.mark.parametrize("command", ["fetch-page", "save-page"])
 def test_a_short_output_closed_before_it_is_written_ends_quietly(site, folders, command):
     sources, text = folders
@@ -71,7 +67,6 @@ def test_a_short_output_closed_before_it_is_written_ends_quietly(site, folders, 
         assert (sources / "p.html").exists() and (text / "p.html.txt").exists()
 
 
-@waiting
 def test_a_character_the_terminal_cannot_show_is_a_question_mark(tmp_path):
     saved = tmp_path / "p.html"
     saved.write_text("<html><p>café 中</p></html>", encoding="utf-8")
@@ -80,7 +75,6 @@ def test_a_character_the_terminal_cannot_show_is_a_question_mark(tmp_path):
     assert out.endswith(b"\n\ncaf? ?\n")
 
 
-@waiting
 def test_json_for_such_a_terminal_is_escaped_and_loses_nothing(tmp_path):
     saved = tmp_path / "p.html"
     saved.write_text("<html><p>café 中</p></html>", encoding="utf-8")
@@ -89,7 +83,6 @@ def test_json_for_such_a_terminal_is_escaped_and_loses_nothing(tmp_path):
     assert json.loads(out.decode("ascii"))["blocks"][0]["text"] == "café 中"
 
 
-@waiting
 def test_fetch_and_save_page_succeed_on_such_a_terminal(site, folders):
     sources, text = folders
     site.routes["/p"] = page(title="Café", text="words " * 150)
