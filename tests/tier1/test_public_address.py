@@ -60,3 +60,18 @@ def test_a_private_address_carried_in_a_newer_one_is_not_public(address):
 )
 def test_an_address_on_this_machines_own_network_is_near(address, own, near):
     assert fetch_page.is_near(address, own) is near
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_two_older_addresses_written_as_newer_ones_are_not_near_each_other():
+    assert fetch_page.is_near("::ffff:93.184.215.14", "::ffff:192.168.1.5") is False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_older_address_written_as_a_newer_one_is_the_same_address():
+    assert fetch_page.is_near("::ffff:93.184.215.14", "93.184.215.14") is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_addresses_some_proxies_give_to_every_site_are_the_webs():
+    assert fetch_page.is_public("198.18.3.4") is True

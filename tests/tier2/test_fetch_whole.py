@@ -261,3 +261,24 @@ def test_a_page_packed_for_the_way_is_could_not_tell(fetch, raw):
     code, result, _ = facts(fetch, address)
     said = "the site sent it packed (gzip, chunked), which it was asked not to"
     assert (code, result["detail"]) == (6, said)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("sent", ["binary", "8bit", "none", "utf-8"])
+def test_a_way_of_sending_that_is_no_packing_is_passed_over(fetch, raw, sent):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 12\r\n"
+        b"Transfer-Encoding: " + sent.encode() + b"\r\n\r\n<p>words</p>"
+    )
+    code, result, _ = facts(fetch, address)
+    assert (code, result["verdict"], result["detail"]) == (0, "ok", None)
+
+
+@pytest.mark.parametrize("sent", ["gzip", "chunked, chunked", "x, chunked"])
+def test_a_way_of_sending_that_cannot_be_undone_is_could_not_tell(fetch, raw, sent):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
+        b"Transfer-Encoding: " + sent.encode() + b"\r\n\r\nc\r\n<p>words</p>\r\n0\r\n\r\n"
+    )
+    code, result, _ = facts(fetch, address)
+    assert (code, f"packed ({sent})" in result["detail"]) == (6, True)
