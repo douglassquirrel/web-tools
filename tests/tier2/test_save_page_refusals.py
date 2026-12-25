@@ -92,3 +92,16 @@ def test_an_address_without_a_name_is_a_usage_error(save, site, folders):
     sources, text = folders
     code, _out, err = save(site.url("/p"), "--into", sources, "--text-into", text)
     assert code == 2 and "--name" in err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "arguments",
+    [["--nam", "story"], ["--name", "story", "--time", "5"], ["--name", "story", "--dry"]],
+)
+def test_a_shortened_flag_is_refused_before_any_request(save, site, folders, arguments):
+    sources, text = folders
+    code, out, err = save(site.url("/"), *arguments, "--into", sources, "--text-into", text)
+    assert (code, out) == (2, "")
+    assert "unrecognized arguments: --" in err
+    assert site.requests == []

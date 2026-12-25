@@ -318,3 +318,13 @@ def test_json_gives_each_blocks_bold_runs_and_plain_output_is_unchanged(run, tmp
     assert run(path)[1].split("\n\n", 1)[1] == (
         "Robin: Welcome back.\n\nEditor's Note: read this.\n\nNo bold.\n"
     )
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("shortened", [["--js"], ["--who"], ["--ur", "https://example.test/"]])
+def test_a_shortened_flag_is_refused(run, tmp_path, shortened):
+    saved = tmp_path / "story.html"
+    saved.write_text(STORY, encoding="utf-8")
+    code, out, err = run(str(saved), *shortened)
+    assert (code, out) == (2, "")
+    assert f"unrecognized arguments: {shortened[0]}" in err
