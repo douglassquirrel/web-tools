@@ -94,12 +94,13 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 | `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
 | `could not tell` | Anything else: another status (a 202 or 206 too), a page that is not whole or not as it was asked for (below), more than 5 redirects, or a redirect that is not followed; `detail` says what. |
 
-**Not the whole page.** These are `could not tell`, and nothing is saved: an answer that ends before the
-length the site gave ("the connection ended after 30000 of 80000 bytes"); one the site sent packed
-(gzip, say), though it was asked not to; a 200 with nothing in it.
+**Not the whole page.** These are `could not tell`, and nothing is saved: an answer that breaks off before
+its end ("the connection ended after 30000 of 80000 bytes"); one the site sent packed (gzip, say), though
+it was asked not to; a 200 with nothing in it.
 
 **Redirects.** A page out on the web cannot send the fetch to this machine or a private network: the
-address really reached is looked at first, and nothing is sent there (`could not tell`). An address of
+address really reached is looked at first, and nothing is sent there (`could not tell`), nor to this
+machine's own public address, or in IPv6 its neighbours'. An address of
 this machine or a private network that you give yourself is fetched, and may redirect within it. A
 redirect to anything but http or https, or to a malformed address, is not followed either.
 
@@ -369,7 +370,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (671 tests, about 8 seconds) needs no network: every fetch is from a test server on
+The suite (702 tests, about 8 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -409,6 +410,9 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
+- A page on the web can still redirect to your router's public IPv4 address, which any site can reach as well.
+- A UTF-16 page that only its site says is UTF-16 is saved, with its text, but `page-text` takes the saved
+  file for binary data.
 - A large page made to be slow can still take minutes to read: thousands of quotes never closed, say.
 
 ## Notes for users
@@ -459,7 +463,7 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
   longer given as text as well. A fault in reading or writing that no other code covers is exit 74. Large
   pages of tags or comments never closed are read in seconds, not minutes.
-- 25 December 2026: only a whole page is `ok`. An answer that ends before the length the site gave, that comes
+- 25 December 2026: only a whole page is `ok`. An answer that breaks off before its end, that comes
   packed, or that has nothing in it, and a success other than 200 and 203 (a 202, say), was `ok`, exit 0,
   and saved; it is now `could not tell`, exit 6, and is not. A page saved before may be cut short: compare
   its end with the site's. `save-page` no longer keeps an image, or anything else that is no page, which

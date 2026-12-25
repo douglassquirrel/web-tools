@@ -164,7 +164,6 @@ def test_a_title_inside_something_else_is_still_text(tag):
     assert words(read_page(body)) == "See War and Peace one"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("label", ["utf-16", "UTF-16LE", "utf-32"])
 def test_a_meta_tag_that_can_be_read_is_not_in_the_wide_set_it_names(label):
     body = f'<meta charset="{label}"><p>café</p>'.encode()

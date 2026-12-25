@@ -103,7 +103,6 @@ def test_save_page_keeps_nothing_from_this_machine(save, web, site, folders):
     assert [p.name for p in sources.rglob("*")] == ["text"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "reached",
     ["2600:1f18:22:33:aaaa:bbbb:cccc:1", "2600:1f18:22:33::7"],

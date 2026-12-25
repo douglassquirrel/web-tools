@@ -55,6 +55,9 @@ CHALLENGE_HEADERS = (
     ("x-amzn-waf-action", ("challenge", "captcha")),  # Amazon
 )
 PACKINGS = {"gzip", "x-gzip", "deflate", "compress", "x-compress", "br", "zstd", "dcb", "dcz"}
+GZIP_START = b"\x1f\x8b"
+WEB_IPV6 = ipaddress.ip_network("2000::/3")  # all that is given out to the web so far
+NAT64 = ipaddress.ip_network("64:ff9b::/96")  # an IPv4 address, for a network that has only IPv6
 SMALL_PAGE = 50 * 1024
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
@@ -131,40 +134,62 @@ class Answer(NamedTuple):
     headers: dict  # names in lower case
     body: bytes  # as much of it as was read
     truncated: bool = False  # cut short by the cap
-    missing: int = 0  # bytes the site promised that never came
+    broken_off: str = ""  # how it ended before all of it had come, in words
     open_ended: bool = False  # the site did not say how long it is
     public: bool = True  # whether it came from out on the web
 
 
-def _packing(headers):
-    """How the site packed the answer, as it says it, or None."""
+def _packing(answer, kind):
+    """How the site packed the answer, or None."""
     # Browsers pass over a name that is no packing, and so does this: some sites send "utf-8" here.
-    said = headers.get("content-encoding", "").strip()
-    names = {name.strip().lower() for name in said.split(",")}
-    return said if names & PACKINGS else None
+    said = answer.headers.get("content-encoding", "").strip()
+    if {name.strip().lower() for name in said.split(",")} & PACKINGS:
+        return said
+    # Packed for the way only; http.client unpacks no way of sending but "chunked" alone.
+    sent = answer.headers.get("transfer-encoding", "")
+    if sent.lower() not in ("", "identity", "chunked"):
+        return sent
+    return "gzip" if kind != "other" and answer.body.startswith(GZIP_START) else None
 
 
-def why_not_the_page(answer):
+def why_not_the_page(answer, kind):
     """Why an answer that seems ok is not the whole page, as it is; or None."""
-    packing = _packing(answer.headers)
+    packing = _packing(answer, kind)
     if packing:
         return f"the site sent it packed ({packing}), which it was asked not to"
-    if answer.missing:
-        came = len(answer.body)
-        return f"the connection ended after {came} of {came + answer.missing} bytes"
+    if answer.broken_off:
+        return answer.broken_off
     if not answer.body:
         return f"the site answered HTTP {answer.status} with nothing in it"
     return None
 
 
+def _ip(address):
+    return ipaddress.ip_address(address.partition("%")[0])
+
+
+def _carried(ip):
+    """The IPv4 address that an IPv6 one stands for, or None."""
+    if ip in NAT64:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip.ipv4_mapped or ip.sixtofour
+
+
 def is_public(address):
-    """Whether an IP address is out on the web, not on this machine or a private network."""
-    ip = ipaddress.ip_address(address.partition("%")[0])
+    """Whether an IP address is one of the web's, not kept for one machine or a private network."""
+    ip = _ip(address)
     if ip.version == 6:
-        if ip.ipv4_mapped:
-            return ip.ipv4_mapped.is_global
-        return ip.is_global and not ip.is_site_local
+        carried = _carried(ip)
+        return carried.is_global if carried else ip in WEB_IPV6 and ip.is_global
     return ip.is_global
+
+
+def is_near(address, own):
+    """Whether an address is this machine's own, or in IPv6 on its own network, public or not."""
+    ip, own_ip = _ip(address), _ip(own)
+    if ip.version == own_ip.version == 6:
+        return ip in ipaddress.ip_network((own_ip, 64), strict=False)
+    return ip == own_ip
 
 
 class UsageError(Exception):
@@ -555,6 +580,10 @@ def _peer_address(sock):
     return sock.getpeername()[0]
 
 
+def _own_address(sock):
+    return sock.getsockname()[0]
+
+
 class Connection(http.client.HTTPConnection):
     """A connection that looks at the address it has reached before anything is sent there.
 
@@ -567,7 +596,7 @@ class Connection(http.client.HTTPConnection):
     def connect(self):
         super().connect()
         address = _peer_address(self.sock)
-        self.public = is_public(address)
+        self.public = is_public(address) and not is_near(address, _own_address(self.sock))
         if self.public_only and not self.public:
             raise NotPublic(
                 f"which is on this machine or a private network ({address}): nothing was sent there"
@@ -606,15 +635,24 @@ def _get(url, timeout, extra, max_bytes, public_only=False):
 
 
 def _read_up_to(response, limit):
-    """At most limit bytes of the body, in pieces: read(N) sets aside N bytes, however few come."""
+    """At most limit bytes of the body, and how it broke off, in words, or "".
+
+    In pieces, since read(N) sets aside N bytes, however few come.
+    """
     pieces = []
+    broken_off = ""
     while limit > 0:
-        piece = response.read(min(limit, PIECE))
-        if not piece:
-            break
+        try:
+            piece = response.read(min(limit, PIECE))
+        except (http.client.IncompleteRead, ConnectionError, ValueError) as problem:
+            # ValueError: a length below 0 before a piece, in later Pythons.
+            piece = getattr(problem, "partial", b"")
+            broken_off = "the connection ended before the whole answer had come"
         pieces.append(piece)
         limit -= len(piece)
-    return b"".join(pieces)
+        if broken_off or not piece:
+            break
+    return b"".join(pieces), broken_off
 
 
 def _get_once(url, timeout, extra, max_bytes, public_only):
@@ -640,16 +678,27 @@ def _get_once(url, timeout, extra, max_bytes, public_only):
         response = connection.getresponse()
         open_ended = response.length is None and not response.chunked
         headers = {name.lower(): FOLD.sub(" ", value) for name, value in response.getheaders()}
-        first = response.read(SNIFF)
+        first, broken_off = _read_up_to(response, SNIFF)
         kind = kind_of(headers.get("content-type", ""), first)
         cap = _cap_for(kind, max_bytes)
-        rest = _read_up_to(response, cap + 1 - len(first))
+        rest = b""
+        if not broken_off:
+            rest, broken_off = _read_up_to(response, cap + 1 - len(first))
         body = first + rest
         truncated = len(body) > cap
-        # http.client says nothing of an answer shorter than its Content-Length.
-        missing = 0 if truncated else response.length or 0
+        if truncated:
+            broken_off = ""
+        elif response.length and not broken_off:  # http.client says nothing of this
+            promised = len(body) + response.length
+            broken_off = f"the connection ended after {len(body)} of {promised} bytes"
         return Answer(
-            response.status, headers, body[:cap], truncated, missing, open_ended, connection.public
+            response.status,
+            headers,
+            body[:cap],
+            truncated,
+            broken_off,
+            open_ended,
+            connection.public,
         )
     finally:
         connection.close()
@@ -735,7 +784,7 @@ def _judge(result, answer, conditional, unprotected):
     content_type = headers.get("content-type", "")
     kind = kind_of(content_type, body[:SNIFF])
     title = (read_page(body, content_type).title or None) if kind == "html" else None
-    cut_short = answer.truncated or answer.missing > 0
+    cut_short = answer.truncated or bool(answer.broken_off)
     verdict, refused_by = classify(
         answer.status, headers, result["final_url"], kind, body, title, conditional, cut_short
     )
@@ -745,7 +794,7 @@ def _judge(result, answer, conditional, unprotected):
         unit = f"{wait} seconds" if wait.isdigit() else f"until {wait}"
         detail = f"the site asks to wait {unit}"
     if verdict == "ok":
-        detail = why_not_the_page(answer)
+        detail = why_not_the_page(answer, kind)
         if detail:
             verdict = "could not tell"
         else:

@@ -19,6 +19,8 @@ SIGNATURES = (
     (b"\x1f\x8b", "packed (gzip)"),
 )
 A_TAG = re.compile(r"<[a-zA-Z!/]")
+# In the first 1024 characters: a page may have a few, and UTF-16 taken for UTF-8 has many.
+STRAY_NULLS = 3
 # As browsers do: a page labelled Latin-1 or ASCII is read as Windows-1252.
 BROWSER_NAMES = {"latin_1": "cp1252", "iso8859-1": "cp1252", "ascii": "cp1252"}
 
@@ -130,7 +132,8 @@ def what_it_seems(body, content_type=""):
     text = decode(body, content_type).lstrip()
     if not text:
         return "empty"
-    if "\0" in text[:1024]:
+    nulls = text[:1024].count("\0")
+    if nulls > STRAY_NULLS or (nulls and not text.startswith("<")):
         return "binary data"
     if not A_TAG.search(text[:4096]):
         return "plain text"
@@ -167,6 +170,8 @@ def _decoded(body, content_type):
         found = META_CHARSET.search(body[:4096])
         if found:
             label = _codec(found.group(1).decode("ascii"))
+            if label and label.startswith(("utf-16", "utf-32")):
+                label = "utf-8"  # as browsers do: in those the tag could not have been found
     return body.decode(label or "utf-8", errors="replace")
 
 

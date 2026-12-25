@@ -41,7 +41,6 @@ def test_a_public_address_carried_in_a_newer_one_is_public(address):
     assert fetch_page.is_public(address) is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "address", ["64:ff9b::192.168.1.1", "2002:c0a8:101::1", "::127.0.0.1", "64:ff9b:1::1"]
 )
@@ -49,7 +48,6 @@ def test_a_private_address_carried_in_a_newer_one_is_not_public(address):
     assert fetch_page.is_public(address) is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     ("address", "own", "near"),
     [
