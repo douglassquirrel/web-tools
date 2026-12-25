@@ -177,3 +177,94 @@ def test_a_redirect_within_http_is_not_remarked_on(fetch, site):
     site.routes["/a"] = redirect("/b")
     site.routes["/b"] = page()
     assert facts(fetch, site.url("/a"))[1]["detail"] is None
+
+
+# An answer sent in pieces that breaks off, or cannot be put together.
+
+CHUNKED = b"Content-Type: text/html\r\nTransfer-Encoding: chunked\r\n"
+BROKE_OFF = "the connection ended before the whole answer had come"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "chunks", [b"c\r\n<p>words</p>\r\n", b"50\r\n<p>words</p>", b"-5\r\nwords"]
+)
+def test_a_page_whose_pieces_break_off_is_could_not_tell_and_not_saved(
+    fetch, raw, tmp_path, chunks
+):
+    address = raw(b"HTTP/1.1 200 OK\r\n" + CHUNKED + b"\r\n" + chunks)
+    target = tmp_path / "p.html"
+    code, result, _ = facts(fetch, address, "--save", str(target))
+    assert (code, result["status"], result["detail"]) == (6, 200, BROKE_OFF)
+    assert not target.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_later_piece_that_breaks_off_is_could_not_tell_too(fetch, raw):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\n" + CHUNKED + b"\r\n800\r\n" + b"x" * 2048 + b"\r\n800\r\nxx"
+    )
+    code, result, _ = facts(fetch, address)
+    assert (code, result["detail"]) == (6, BROKE_OFF)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "status, code, verdict", [(403, 3, "refused"), (404, 4, "broken"), (429, 7, "later")]
+)
+def test_a_verdict_told_by_the_status_stands_though_the_pieces_broke_off(
+    fetch, raw, status, code, verdict
+):
+    address = raw(b"HTTP/1.1 %d Said\r\n" % status + CHUNKED + b"\r\n50\r\n<p>gone")
+    got, result, _ = facts(fetch, address)
+    assert (got, result["verdict"], result["status"]) == (code, verdict, status)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_redirect_whose_own_page_broke_off_in_pieces_is_still_followed(fetch, site, raw):
+    site.routes["/b"] = page(title="Arrived")
+    to = site.url("/b").encode()
+    address = raw(b"HTTP/1.1 302 Found\r\nLocation: " + to + b"\r\n" + CHUNKED + b"\r\n50\r\n<p>")
+    code, result, _ = facts(fetch, address)
+    assert (code, result["title"]) == (0, "Arrived")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_connection_reset_in_the_middle_of_a_page_is_could_not_tell(fetch, site, monkeypatch):
+    from webtools import fetch_page
+
+    def reset(*_args):
+        raise ConnectionResetError(54, "Connection reset by peer")
+
+    monkeypatch.setattr(fetch_page.http.client.HTTPResponse, "read", reset)
+    site.routes["/p"] = page()
+    code, result, _ = facts(fetch, site.url("/p"))
+    assert (code, result["status"], result["detail"]) == (6, 200, BROKE_OFF)
+
+
+# An answer that is packed and does not say so where it should.
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_packed_page_that_does_not_say_so_is_could_not_tell(fetch, site, tmp_path):
+    site.routes["/p"] = Answer(200, b"\x1f\x8b\x08" + b"x" * 90)
+    target = tmp_path / "p.html"
+    code, result, _ = facts(fetch, site.url("/p"), "--save", str(target))
+    said = "the site sent it packed (gzip), which it was asked not to"
+    assert (code, result["detail"], target.exists()) == (6, said, False)
+
+
+def test_a_packed_file_that_is_what_was_asked_for_is_ok(fetch, site):
+    site.routes["/f"] = Answer(200, b"\x1f\x8b\x08 x", {"Content-Type": "application/gzip"})
+    assert facts(fetch, site.url("/f"))[0] == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_page_packed_for_the_way_is_could_not_tell(fetch, raw):
+    address = raw(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: gzip, chunked\r\n\r\n"
+        b"c\r\n<p>words</p>\r\n0\r\n\r\n"
+    )
+    code, result, _ = facts(fetch, address)
+    said = "the site sent it packed (gzip, chunked), which it was asked not to"
+    assert (code, result["detail"]) == (6, said)

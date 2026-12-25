@@ -34,3 +34,31 @@ def test_an_address_out_on_the_web_is_public(address):
 )
 def test_this_machine_and_private_networks_are_not_public(address):
     assert fetch_page.is_public(address) is False
+
+
+@pytest.mark.parametrize("address", ["64:ff9b::93.184.215.14", "2002:5db8:d70e::1"])
+def test_a_public_address_carried_in_a_newer_one_is_public(address):
+    assert fetch_page.is_public(address) is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "address", ["64:ff9b::192.168.1.1", "2002:c0a8:101::1", "::127.0.0.1", "64:ff9b:1::1"]
+)
+def test_a_private_address_carried_in_a_newer_one_is_not_public(address):
+    assert fetch_page.is_public(address) is False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    ("address", "own", "near"),
+    [
+        ("2600:1f18:22:33::7", "2600:1f18:22:33:aaaa::1", True),
+        ("2600:1f18:22:34::7", "2600:1f18:22:33:aaaa::1", False),
+        ("93.184.215.14", "93.184.215.14", True),
+        ("93.184.215.15", "93.184.215.14", False),
+        ("93.184.215.14", "2600:1f18:22:33::7", False),
+    ],
+)
+def test_an_address_on_this_machines_own_network_is_near(address, own, near):
+    assert fetch_page.is_near(address, own) is near

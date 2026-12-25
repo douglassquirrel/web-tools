@@ -101,3 +101,28 @@ def test_save_page_keeps_nothing_from_this_machine(save, web, site, folders):
     assert "on this machine or a private network" in err
     assert site.requests == []
     assert [p.name for p in sources.rglob("*")] == ["text"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "reached",
+    ["2600:1f18:22:33:aaaa:bbbb:cccc:1", "2600:1f18:22:33::7"],
+    ids=["this machine", "its neighbour"],
+)
+def test_the_public_address_of_this_machine_or_a_neighbour_is_sent_nothing(
+    fetch, web, site, monkeypatch, reached
+):
+    real = fetch_page._peer_address
+    port = site.server.server_address[1]
+    monkeypatch.setattr(
+        fetch_page,
+        "_peer_address",
+        lambda sock: reached if sock.getpeername()[1] == port else real(sock),
+    )
+    monkeypatch.setattr(
+        fetch_page, "_own_address", lambda sock: "2600:1f18:22:33:aaaa:bbbb:cccc:1", raising=False
+    )
+    web.routes["/a"] = redirect(site.url("/secret"))
+    code, result, _ = facts(fetch, web.url("/a"))
+    assert (code, "nothing was sent there" in str(result["detail"])) == (6, True)
+    assert site.requests == []

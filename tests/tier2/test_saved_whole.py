@@ -44,11 +44,12 @@ def at_each_write(monkeypatch):
 
 
 @pytest.fixture
-def at_sigterm():
-    """Have something done when a SIGTERM is acted on, in place of the end of the command."""
-    before = signal.getsignal(signal.SIGTERM)
-    yield lambda what: signal.signal(signal.SIGTERM, lambda *_: what())
-    signal.signal(signal.SIGTERM, before)
+def at_stop():
+    """Have something done when a stop is acted on, in place of the end of the command."""
+    before = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)}
+    yield lambda what: [signal.signal(number, lambda *_: what()) for number in before]
+    for number, handler in before.items():
+        signal.signal(number, handler)
 
 
 def files(folder):
@@ -84,34 +85,35 @@ def test_a_source_and_its_text_have_their_names_only_when_they_are_whole(
 
 
 def test_a_stop_by_sigterm_while_saving_waits_until_the_file_is_whole(
-    fetch, site, tmp_path, at_each_write, at_sigterm
+    fetch, site, tmp_path, at_each_write, at_stop
 ):
     site.routes["/p"] = page()
     target, found = tmp_path / "p.html", []
     at_each_write(lambda: os.kill(os.getpid(), signal.SIGTERM))
-    at_sigterm(lambda: found.append(target.exists() and target.read_bytes()))
+    at_stop(lambda: found.append(target.exists() and target.read_bytes()))
     fetch(site.url("/p"), "--save", str(target))
     assert found == [site.routes["/p"].body]
 
 
-def test_a_stop_by_sigterm_waits_until_a_source_has_its_text_too(
-    save, site, folders, at_each_write, at_sigterm
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP])
+def test_a_stop_waits_until_a_source_has_its_text_too(
+    save, site, folders, at_each_write, at_stop, stop
 ):
     site.routes["/p"] = page(text=LONG)
     found = []
-    at_each_write(lambda: os.kill(os.getpid(), signal.SIGTERM))
-    at_sigterm(lambda: found.append(files(folders[0])))
+    at_each_write(lambda: os.kill(os.getpid(), stop))
+    at_stop(lambda: found.append(files(folders[0])))
     save_one(save, site, folders)
     assert found == [["p.html", "text/p.html.txt"]]
 
 
 def test_a_stop_by_sigterm_while_a_pdf_is_saved_waits_until_it_is_whole(
-    save, site, folders, at_each_write, at_sigterm
+    save, site, folders, at_each_write, at_stop
 ):
     site.routes["/p"] = Answer(200, b"%PDF-1.4 " + b"x" * 90, {"Content-Type": "application/pdf"})
     found = []
     at_each_write(lambda: os.kill(os.getpid(), signal.SIGTERM))
-    at_sigterm(lambda: found.append((folders[0] / "p.pdf").read_bytes()))
+    at_stop(lambda: found.append((folders[0] / "p.pdf").read_bytes()))
     save_one(save, site, folders)
     assert found == [site.routes["/p"].body]
 

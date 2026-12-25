@@ -162,3 +162,10 @@ def test_no_title_however_odd_takes_the_text_after_it(start):
 def test_a_title_inside_something_else_is_still_text(tag):
     body = f"<html><p>See</p><{tag}><title>War and Peace</title></{tag}><p>one</p></html>".encode()
     assert words(read_page(body)) == "See War and Peace one"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("label", ["utf-16", "UTF-16LE", "utf-32"])
+def test_a_meta_tag_that_can_be_read_is_not_in_the_wide_set_it_names(label):
+    body = f'<meta charset="{label}"><p>café</p>'.encode()
+    assert decode(body).endswith("<p>café</p>")

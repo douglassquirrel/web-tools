@@ -345,3 +345,12 @@ def test_a_utf_16_page_that_save_page_would_keep_is_read(tmp_path, capsys):
     path.write_bytes("\ufeff<html><body><p>Harbour words</p></body></html>".encode("utf-16-le"))
     assert page_text.main([str(path)]) == 0
     assert "Harbour words" in capsys.readouterr().out
+
+
+def test_a_utf_16_page_that_does_not_show_it_is_refused_and_not_misread(tmp_path, capsys):
+    from webtools import page_text
+
+    path = tmp_path / "p.html"
+    path.write_bytes("<html><body><p>Harbour words</p></body></html>".encode("utf-16-le"))
+    assert page_text.main([str(path)]) == 4
+    assert "binary data" in capsys.readouterr().err

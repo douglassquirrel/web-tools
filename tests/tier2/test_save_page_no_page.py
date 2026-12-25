@@ -22,7 +22,7 @@ def kept(folders):
         (b"\x89PNG\r\n\x1a\n" + WORDS, "an image"),
         (b"PK\x03\x04" + WORDS, "a zip file (an epub, or a Word file, perhaps)"),
         (b"\x1f\x8b\x08" + WORDS, "packed (gzip)"),
-        (b"<p>\x00\x01" + WORDS, "binary data"),
+        (b"RIFF\x00\x01" + WORDS, "binary data"),
         (WORDS, "plain text"),
         (b" \r\n ", "empty"),
     ],
@@ -92,3 +92,18 @@ def test_an_ordinary_page_is_saved_with_nothing_more_said(save, site, folders):
     site.routes["/p"] = page(text="words " * 150)
     code, out, _ = run_one(save, site.url("/p"), folders)
     assert (code, out.endswith("(article, 150 words)\n")) == (0, True)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_page_with_a_stray_null_character_is_saved(save, site, folders):
+    site.routes["/p"] = Answer(200, b"<html><body><p>one\0two " + WORDS + b"</p></body></html>")
+    code, _, err = run_one(save, site.url("/p"), folders)
+    assert (code, err) == (0, "")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_page_that_wrongly_says_it_is_in_utf_16_is_saved(save, site, folders):
+    body = b'<html><head><meta charset="utf-16"></head><body><p>' + WORDS + b"</p></body></html>"
+    site.routes["/p"] = Answer(200, body, {"Content-Type": "text/html"})
+    code, _, err = run_one(save, site.url("/p"), folders)
+    assert (code, err) == (0, "")
