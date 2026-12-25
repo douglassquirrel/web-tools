@@ -10,6 +10,7 @@ from webtools import save_page
 
 
 @pytest.mark.parametrize("ctrl_c_at_write", [1, 2])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_between_the_two_files_waits_until_both_are_written(
     save, site, folders, monkeypatch, ctrl_c_at_write
 ):
@@ -25,7 +26,8 @@ def test_ctrl_c_between_the_two_files_waits_until_both_are_written(
 
     monkeypatch.setattr(save_page, "_write_new", write_new)
     code, _out, err = save(site.url("/p"), "--name", "p", "--into", sources, "--text-into", text)
-    assert (code, err) == (130, "save-page: stopped.\n")
+    saved = f"{sources / 'p.html'} and {text / 'p.html.txt'} were saved"
+    assert (code, err) == (130, f"save-page: stopped; {saved}.\n")
     assert (sources / "p.html").read_bytes() == site.routes["/p"].body
     assert "words words" in (text / "p.html.txt").read_text()
 

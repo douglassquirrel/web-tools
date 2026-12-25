@@ -1,5 +1,7 @@
 """htmlpage: pages written so oddly that Python's own reader, or a codec, gives up on them."""
 
+import sys
+
 import pytest
 
 from webtools import htmlpage
@@ -118,3 +120,63 @@ def test_markup_never_closed_is_not_looked_at_piece_by_piece(monkeypatch, piece)
 @pytest.mark.parametrize("tail", ["a < b", "1 < 2 < 3"])
 def test_a_less_than_sign_at_the_end_is_text(tail):
     assert words(read_page(b"<html><p>words</p>" + tail.encode())) == f"words {tail}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    ("body", "title", "text"),
+    [
+        (b"<title>How the <p> tag works</title><p>one</p>", "How the tag works", "one"),
+        (
+            b"<head><title>The <form> element</title></head><body><p>one</p></body>",
+            "The element",
+            "one",
+        ),
+        (b"<title>Never closed <a href=x>link</a> and <br> more", "", "Never closed link and more"),
+        (b"<title>a <title>b <i>c</i>", "", "a b c"),
+    ],
+)
+def test_a_title_ends_at_its_end_tag_or_loses_no_text(body, title, text):
+    page = read_page(body)
+    if sys.version_info >= (3, 13):  # later Pythons keep a tag's name in a title, as browsers do
+        title = {"How the tag works": "How the <p> tag works"}.get(title, title)
+        title = {"The element": "The <form> element"}.get(title, title)
+    assert (page.title, words(page)) == (title, text)
+
+
+def test_a_title_never_closed_in_an_svg_does_not_take_the_page():
+    body = b"<body><p>one</p><svg><title>icon</svg><p>two</p></body>"
+    assert words(read_page(body)) == "one two"
+
+
+def test_a_title_tag_in_a_script_or_a_comment_changes_nothing():
+    body = (
+        b"<head><title>Real</title></head><body><p>one</p><script>var t = '<title><p>';</script>"
+        b"<p>two</p><!-- <title> --><p>three</p></body>"
+    )
+    page = read_page(body)
+    assert (page.title, words(page)) == ("Real", "one two three")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_comments_never_closed_are_not_looked_at_piece_by_piece(monkeypatch):
+    looked = []
+    real = htmlpage._Reader.parse_comment
+
+    def parse_comment(self, i, *rest):
+        looked.append(i)
+        return real(self, i, *rest)
+
+    monkeypatch.setattr(htmlpage._Reader, "parse_comment", parse_comment)
+    page = read_page(b"<html><p>words</p>" + b"<!-- x > " * 2000)
+    assert words(page).startswith("words")
+    assert len(looked) < 20
+
+
+@pytest.mark.parametrize(
+    "later", [b"<svg><title>icon</title></svg>", b"<svg><title>icon</svg>", b"<title>again</title>"]
+)
+def test_a_title_never_closed_is_not_closed_by_a_later_ones_end(later):
+    page = read_page(b"<html><title>Never closed<p>one</p><p>two</p>" + later + b"</html>")
+    assert page.title == "Never closed"
+    assert words(page).startswith("one two")
