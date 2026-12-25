@@ -2,6 +2,8 @@
 
 import pytest
 
+from tests.site import page
+
 
 def test_an_ftp_address_is_refused_before_any_request(fetch):
     code, out, err = fetch("ftp://files.example.test/a.txt")
@@ -72,3 +74,17 @@ def test_a_shortened_flag_is_refused_before_any_request(fetch, site, shortened):
     assert (code, out) == (2, "")
     assert f"unrecognized arguments: {shortened[0]}" in err
     assert site.requests == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("value", ["1e10", "86401"])
+def test_a_timeout_of_more_than_a_day_is_refused(fetch, site, value):
+    code, out, err = fetch(site.url("/"), "--timeout", value)
+    assert (code, out) == (2, "")
+    assert "at most 86400" in err and repr(value) in err
+    assert site.requests == []
+
+
+def test_a_timeout_of_a_day_is_accepted(fetch, site):
+    site.routes["/"] = page()
+    assert fetch(site.url("/"), "--timeout", "86400")[0] == 0

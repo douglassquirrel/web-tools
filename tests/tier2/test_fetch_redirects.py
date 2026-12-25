@@ -80,3 +80,24 @@ def test_an_address_with_non_ascii_and_spaces_in_its_path_is_sent_encoded(fetch,
     site.routes["/caf%C3%A9/a%20b?q=%C3%A9"] = page(title="Encoded")
     code, result, _ = facts(fetch, site.url("/café/a%20b?q=é"))
     assert (code, result["title"]) == (0, "Encoded")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "to",
+    ["http://[::1/", "http://127.0.0.1:abc/", "http://127.0.0.1:99999/", "http://a..b/"],
+)
+def test_a_redirect_to_a_malformed_address_is_could_not_tell(fetch, site, to):
+    site.routes["/a"] = redirect(to)
+    code, result, err = facts(fetch, site.url("/a"))
+    assert (code, result["verdict"], result["status"]) == (6, "could not tell", 302)
+    assert f"a redirect to {to}, which " in result["detail"]
+    assert err.startswith("fetch-page: could not tell what came back: ")
+    assert len(site.requests) == 1
+
+
+def test_a_redirect_with_a_space_in_its_path_is_still_followed(fetch, site):
+    site.routes["/a"] = redirect("/b c")
+    site.routes["/b%20c"] = page(title="Arrived")
+    code, result, _ = facts(fetch, site.url("/a"))
+    assert (code, result["title"]) == (0, "Arrived")
