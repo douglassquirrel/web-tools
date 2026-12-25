@@ -67,7 +67,6 @@ def test_a_zone_written_as_0000_is_utc():
     assert fetch_page.last_modified_of({"last-modified": header}) == "2026-12-25T14:05:09Z"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "header",
     [

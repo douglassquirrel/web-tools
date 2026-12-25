@@ -48,7 +48,6 @@ def test_a_large_page_cut_short_is_not_judged_as_a_small_one(fetch, site, tmp_pa
     assert not target.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_small_bot_check_cut_short_is_still_refused(fetch, site):
     body = b'<html><body><div class="g-recaptcha"></div>' + b"x" * 3000 + b"</body></html>"
     site.routes["/p"] = Answer(200, body)

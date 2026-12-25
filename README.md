@@ -106,6 +106,9 @@ A refusal can arrive as a 200. These tests catch the common ones, in this order:
 | `password form` | An HTML page under 50 KB has a password field and no `<article>`. |
 | `captcha` | An HTML page under 50 KB with no `<article>` mentions "captcha" anywhere in its markup: a captcha service not named above. |
 
+Of a page cut short, the last two tests are not tried, since an `<article>` may lie past the cut, and
+`challenge markup` is tried only if the site gave a size under 50 KB: read `truncated` with the verdict.
+
 **The report**, in plain `name: value` lines (a missing value left empty, `yes`/`no` for true and
 false), or with `--json` as one object with the same names (a missing value `null`):
 
@@ -291,7 +294,8 @@ saved 1 of 2 (1 with short text); not saved 1: broken 1
 ## Errors and exit codes
 
 Every failure is one plain line on standard error starting with the command's name, and an exit
-code of its own. No command ever prints a Python traceback.
+code of its own. No command should ever print a Python traceback; the cases known to remain are under
+"Known limitations".
 
 ### fetch-page
 
@@ -343,7 +347,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (482 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (488 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -383,6 +387,9 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
 - Links in `page-text` are given as written in the page, not made absolute.
+- A few odd pages still stop a command with a Python traceback, exit 1, and end a `save-page --from`
+  list there: a character set that is not one for text (`charset=hex`), one that gives broken characters
+  (`utf-7` can), and a malformed `<![ ...` section. An IPv6 address needs its port written out.
 
 ## Notes for users
 
@@ -414,7 +421,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: a malformed address (`http://[::1`, `http://a..b/`), a redirect to one, and a
   huge `--timeout` stopped `fetch-page` and `save-page` with a Python traceback. The address and the
   timeout are now usage errors, exit 2, and the redirect is `could not tell`, exit 6. `--timeout` takes
-  at most a day (86400).
+  at most a day (86400). Of a page cut short, the tests for small pages are tried only where they can be
+  trusted.
 
 ## Contributing
 

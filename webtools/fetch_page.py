@@ -60,6 +60,14 @@ def is_sign_in_address(url):
     return any(part.lower() in SIGN_IN_PATH_PARTS for part in parts.path.split("/"))
 
 
+def _is_small(headers, body, truncated):
+    """Whether the whole page is known to be small: of one cut short, by its Content-Length."""
+    if not truncated:
+        return len(body) < SMALL_PAGE
+    length = headers.get("content-length", "").strip()
+    return bool(re.fullmatch(r"[0-9]{1,5}", length)) and int(length) < SMALL_PAGE
+
+
 def refusal_test(headers, final_url, kind, body, title, truncated=False):
     """The name of the first refusal test this answer fails, or None."""
     lowered = (title or "").lower().replace("…", "...")
@@ -69,13 +77,14 @@ def refusal_test(headers, final_url, kind, body, title, truncated=False):
         return "sign-in address"
     if headers.get("cf-mitigated", "").strip().lower() == "challenge":
         return "challenge header"
-    if kind == "html" and len(body) < SMALL_PAGE and not truncated:
+    if kind == "html" and _is_small(headers, body, truncated):
         lowered_body = body.lower()
         if CHALLENGE_PLATFORM.search(lowered_body) or any(
             marker in lowered_body for marker in CHALLENGE_MARKERS
         ):
             return "challenge markup"
-        no_article = not ARTICLE_TAG.search(body)
+        # Of a page cut short, an article may lie past the cut.
+        no_article = not truncated and not ARTICLE_TAG.search(body)
         if PASSWORD_FIELD.search(body) and no_article:
             return "password form"
         if b"captcha" in lowered_body and no_article:
@@ -453,8 +462,7 @@ PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
 PIECE = 1024 * 1024
 FOLD = re.compile(r"[\r\n]+[ \t]*")  # a header carried on to the next line
-# Some servers write year 1 for "no date"; the parser would read it as 2001.
-YEAR_BELOW_100 = re.compile(r"[a-z][ -]00\d\d\b", re.IGNORECASE)
+TWO_DIGIT_YEAR = re.compile(r"-\d\d\s")  # HTTP's old form: Friday, 25-Dec-26 14:05:09 GMT
 TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -542,10 +550,11 @@ def _in_utc(moment):
 def last_modified_of(headers):
     """The Last-Modified time in UTC, or None: missing, unreadable, or with no time zone."""
     text = headers.get("last-modified", "")
-    if YEAR_BELOW_100.search(text):
-        return None
     try:
         moment = parsedate_to_datetime(text)
+        # Some servers write year 1 for "no date", and the parser reads it as 2001.
+        if str(moment.year) not in text and not TWO_DIGIT_YEAR.search(text):
+            return None
         # A time with no zone is not known to be UTC, so it is not given as if it were.
         return _in_utc(moment) if moment.tzinfo else None
     except Exception:  # noqa: BLE001 -- the parser fails in many ways, UnboundLocalError among them
