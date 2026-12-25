@@ -79,7 +79,6 @@ def test_an_svg_title_is_not_the_page_title():
     assert read_page(body).title == "Real"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "first_bytes",
     [b"<!DOCTYPE html><html>", b"\r\n <html>", b"<?xml version='1.0'?><html>", b"<!-- a --><p>"],

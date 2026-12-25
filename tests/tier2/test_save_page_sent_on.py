@@ -13,7 +13,6 @@ def run_one(save, address, folders):
     return save(address, "--name", "src", "--into", sources, "--text-into", text)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_sent_on_is_saved_and_its_line_says_where_from(save, site, folders):
     site.routes["/story"] = redirect("/")
     site.routes["/"] = page(text=LONG)
@@ -24,7 +23,6 @@ def test_a_page_sent_on_is_saved_and_its_line_says_where_from(save, site, folder
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pdf_sent_on_is_said_too(save, site, folders):
     site.routes["/r"] = redirect("/other.pdf")
     site.routes["/other.pdf"] = Answer(200, b"%PDF-1.4 x", {"Content-Type": "application/pdf"})
@@ -32,7 +30,6 @@ def test_a_pdf_sent_on_is_said_too(save, site, folders):
     assert f"sent on to {site.url('/other.pdf')}: check that it is the page" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_in_a_list_the_tally_counts_pages_sent_on_and_the_exit_code_stays(
     save, site, folders, tmp_path
 ):
@@ -47,7 +44,6 @@ def test_in_a_list_the_tally_counts_pages_sent_on_and_the_exit_code_stays(
     assert (code, out.splitlines()[-1]) == (0, "saved 3 of 3 (1 sent on)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "final",
     [
@@ -63,13 +59,11 @@ def test_the_same_page_by_another_spelling_is_not_sent_on(final):
     assert save_page.sent_on("http://news.example/story", final) is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_same_letters_written_as_percent_signs_are_the_same_page():
     asked, final = "http://news.example/café?q=é", "http://news.example/caf%C3%A9?q=%c3%a9"
     assert save_page.sent_on(asked, final) is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "final",
     [
@@ -105,13 +99,11 @@ def header(folders, name="src"):
     return dict(line.split(":", 1) for line in written.split("\n\n")[0].splitlines())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_doubt_is_in_the_header_of_the_text_file(save, endless, folders):
     run_one(save, endless, folders)
     assert header(folders)["detail"] == " " + NOT_KNOWN
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_without_a_doubt_has_an_empty_detail_after_the_names_there_were(save, site, folders):
     site.routes["/p"] = page(text=LONG)
     run_one(save, site.url("/p"), folders)
@@ -120,7 +112,6 @@ def test_a_page_without_a_doubt_has_an_empty_detail_after_the_names_there_were(s
     assert header(folders)["detail"].strip() == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_tally_counts_the_pages_in_doubt(save, endless, folders, tmp_path):
     listing = tmp_path / "list.txt"
     listing.write_text(f"{endless} a\n")

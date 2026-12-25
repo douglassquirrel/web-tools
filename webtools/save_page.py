@@ -5,12 +5,12 @@ import datetime
 import os
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from webtools import fetch_page
 from webtools.htmlpage import choose, is_text, read_page, what_it_seems
 from webtools.newfile import write_new
-from webtools.output import held_ctrl_c
+from webtools.output import held_ctrl_c, showable
 from webtools.page_text import plain_text
 from webtools.whole import held_back
 
@@ -26,10 +26,15 @@ PAUSE = 1  # seconds, before a page from the host just fetched, in a list
 HELP_EPILOG = """\
 what it writes:
   an HTML page  DIR/NAME.html, exactly as fetched, and TEXTDIR/NAME.html.txt: a header (url,
-                final_url, fetched_at, title, status, scope, author, words), a blank line, then
+                final_url, fetched_at, title, status, scope, author, words, and detail: what there
+                is to doubt about the page), a blank line, then
                 the text as page-text gives it (the article where the page marks one)
   a PDF         DIR/NAME.pdf, and no text file: make its text with a PDF tool
   anything else nothing, in either folder
+
+The line it prints says when the page came from another address than the one asked for ("sent on
+to"): the site
+may have sent its front page for one that is gone.
 
 It never writes over a file: any NAME.* in either folder blocks NAME. Nothing is left
 half-done. Nothing is sent anywhere but the request for the page.
@@ -128,6 +133,7 @@ def _text_of(result, body):
         "scope": scope,
         "author": page.author or None,
         "words": words,
+        "detail": result["detail"],
     }
     page_words = sum(len(block.text.split()) for block in page.blocks)
     return plain_text(header, blocks), scope, words, page_words
@@ -156,6 +162,8 @@ class Outcome:
         self.saved = saved
         self.warning = warning  # for stderr, one page
         self.note = note  # added to the line, in a list
+        self.in_doubt = False  # saved, though not known to be the page as it is
+        self.sent_on = False  # saved from another address than the one asked for
 
 
 def _not_saved(name, code, why):
@@ -177,17 +185,46 @@ def _write_both(page_path, page_bytes, text_path, text_bytes):
         ) from None
 
 
+def _same_page_key(address):
+    """What is left of an address without what changes on the way to the same page."""
+    parts = urlsplit(address)
+    usual = {"http": 80, "https": 443}[parts.scheme.lower()]
+    host = parts.hostname.rstrip(".").removeprefix("www.")
+    port = parts.port or usual
+    path = unquote(parts.path).rstrip("/")
+    return host, None if port == usual else port, path, unquote(parts.query)
+
+
+def sent_on(asked, final):
+    """Whether a page came from another address than the one asked for.
+
+    From http to https, with or without www. or a last /, it is the same one.
+    """
+    return _same_page_key(asked) != _same_page_key(final)
+
+
 def save_one(url, name, into, text_into, timeout, clock):
     """Fetch one page and keep it, or keep nothing."""
     result, body = fetch_page.fetch(url, timeout, clock)
     if result["verdict"] != "ok":
-        why = f"{_what_came_back(result)}. {BROWSER}"
+        why = f"{showable(_what_came_back(result))}. {BROWSER}"
         return _not_saved(name, fetch_page.EXIT_FOR[result["verdict"]], why)
     if result["truncated"]:
         cap = fetch_page.PDF_CAP if result["kind"] == "pdf" else fetch_page.PAGE_CAP
         why = f"over the cap of {cap} bytes, so it was cut short. {BROWSER}"
         return _not_saved(name, fetch_page.EXIT_TRUNCATED, why)
-    doubt = f"; {result['detail']}" if result["detail"] else ""
+    said = [result["detail"]] if result["detail"] else []
+    elsewhere = sent_on(url, result["final_url"])
+    if elsewhere:
+        said.append(f"sent on to {result['final_url']}: check that it is the page")
+    outcome = _keep(result, body, name, into, text_into, "".join(f"; {showable(s)}" for s in said))
+    outcome.in_doubt = bool(result["detail"])
+    outcome.sent_on = elsewhere
+    return outcome
+
+
+def _keep(result, body, name, into, text_into, doubt):
+    """Write an ok page and its text, or a PDF; doubt is added to the line that says so."""
     if result["kind"] == "pdf":
         pdf_path = os.path.join(into, name + ".pdf")
         try:
@@ -204,13 +241,14 @@ def save_one(url, name, into, text_into, timeout, clock):
     if result["kind"] != "html":
         why = (
             "the answer is neither a web page nor a PDF "
-            f"(content type {result['content_type'] or 'not given'})."
+            f"(content type {showable(result['content_type'] or 'not given')})."
         )
         return _not_saved(name, EXIT_CANNOT_TELL, why)
+    called = result["content_type"] or "not given"
     seems = what_it_seems(body, result["content_type"] or "")
     if seems:
         why = (
-            f"the site calls it a web page (content type {result['content_type'] or 'not given'}), "
+            f"the site calls it a web page (content type {showable(called)}), "
             f"but it seems to be {seems}."
         )
         return _not_saved(name, EXIT_CANNOT_TELL, why)
@@ -313,7 +351,7 @@ def same_host(previous, url):
 
 def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, sleep=time.sleep):
     """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
-    saved = short = misread = 0
+    saved = short = misread = in_doubt = elsewhere = 0
     not_saved = {}
     seen = 0
     previous = None  # the address fetched just before, for the pause
@@ -348,6 +386,8 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
             saved += 1
             short += outcome.code == EXIT_SHORT_TEXT
             misread += outcome.code == EXIT_MISREAD
+            in_doubt += outcome.in_doubt
+            elsewhere += outcome.sent_on
             print(outcome.line + (f"; {outcome.note}" if outcome.note else ""), file=out)
         else:
             print(outcome.line, file=out)
@@ -356,6 +396,8 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
     tally = f"{'would fetch' if dry_run else 'saved'} {saved} of {seen}"
     flagged = [f"{short} with short text"] if short else []
     flagged += [f"{misread} perhaps misread"] if misread else []
+    flagged += [f"{in_doubt} in doubt"] if in_doubt else []
+    flagged += [f"{elsewhere} sent on"] if elsewhere else []
     if flagged:
         tally += f" ({', '.join(flagged)})"
     if not_saved:

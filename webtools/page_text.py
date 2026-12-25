@@ -5,7 +5,7 @@ import os
 import sys
 
 from webtools.htmlpage import choose, is_text, read_page, what_it_seems
-from webtools.output import print_json
+from webtools.output import print_json, showable
 
 EXIT_USAGE = 2
 EXIT_UNREADABLE = 3
@@ -134,6 +134,9 @@ def main(argv=None):
 
 def plain_text(header, blocks):
     """The plain output: `name: value` header lines, a blank line, then each block as a paragraph."""
-    parts = ["\n".join(f"{key}: {'' if value is None else value}" for key, value in header.items())]
+    lines = [
+        f"{key}: {'' if value is None else showable(str(value))}" for key, value in header.items()
+    ]
+    parts = ["\n".join(lines)]
     parts += [_shown(block) for block in blocks]
     return "\n\n".join(parts) + "\n"

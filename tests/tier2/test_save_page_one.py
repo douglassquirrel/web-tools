@@ -29,6 +29,7 @@ def test_an_article_page_is_saved_as_served_with_its_text_beside_it(save, site, 
         "scope: article\n"
         "author: Sam Reporter\n"
         "words: 122\n"
+        "detail: \n"
         "\n"
         "# Harbour reopens\n"
         "\n"

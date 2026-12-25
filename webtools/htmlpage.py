@@ -109,6 +109,9 @@ CONTAINERS = ("article", "main", "role-main")
 NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
 FEW = 100  # pieces of markup never closed, at the end of a page
 HALF_A_PAIR = re.compile("[\ud800-\udfff]")
+# Control characters that are not white space, and the two marks that turn letters round whatever they
+# are. The other marks of direction are ordinary in Hebrew and Arabic.
+CONTROLS = re.compile("[\0-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\u202d\u202e]")
 # Later Pythons refuse to read a number this long; none stands for a character.
 HUGE_CHARACTER_NUMBER = re.compile(r"&#[0-9]{500,};?")
 
@@ -117,9 +120,10 @@ def kind_of(content_type, first_bytes):
     """'pdf', 'html' or 'other', told by the content type or by the first bytes."""
     content_type = (content_type or "").lower()
     start = first_bytes.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
-    if "pdf" in content_type or start.startswith(b"%pdf"):
+    a_page = start.startswith(b"<") and b"%pdf" not in start  # an error page called a PDF, perhaps
+    if start.startswith(b"%pdf") or ("pdf" in content_type and not a_page):
         return "pdf"
-    if "html" in content_type or start.startswith(HTML_START):
+    if "html" in content_type or "pdf" in content_type or start.startswith(HTML_START):
         return "html"
     return "other"
 
@@ -178,6 +182,10 @@ def _decoded(body, content_type):
 def is_text(argument):
     """Whether an argument was whole UTF-8: Python makes half a pair of a byte that was not."""
     return not HALF_A_PAIR.search(argument)
+
+
+def _without_controls(text):
+    return CONTROLS.sub("\ufffd", text)
 
 
 def tidy(text):
@@ -362,7 +370,7 @@ class _Reader(HTMLParser):
     # -- the parser's calls -------------------------------------------------------------------
 
     def handle_starttag(self, tag, attrs):
-        attrs = {k.lower(): (v or "") for k, v in attrs}
+        attrs = {k.lower(): _without_controls(v or "") for k, v in attrs}
         self.title_alone = False
         self._read_head(tag, attrs)
         if tag == "title" and self.title_parts == []:
@@ -410,6 +418,7 @@ class _Reader(HTMLParser):
     handle_comment = handle_decl = handle_pi = unknown_decl = _other_markup
 
     def handle_data(self, data):
+        data = _without_controls(data)
         if self.title_parts is not None:
             self.title_parts.append(data)
         if self.skipping:

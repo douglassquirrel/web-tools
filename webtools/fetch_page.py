@@ -15,7 +15,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import is_text, kind_of, read_page
 from webtools.newfile import write_new
-from webtools.output import held_ctrl_c, print_json
+from webtools.output import held_ctrl_c, print_json, showable
 
 EXIT_USAGE = 2
 EXIT_TRUNCATED = 8
@@ -141,6 +141,7 @@ class Answer(NamedTuple):
     body: bytes  # as much of it as was read
     truncated: bool = False  # cut short by the cap
     broken_off: str = ""  # how it ended before all of it had come, in words
+    chunked: bool = False  # sent in chunks that were put together
     open_ended: bool = False  # the site did not say how long it is
     public: bool = True  # whether it came from out on the web
 
@@ -154,7 +155,7 @@ def _packing(answer, kind):
     # Packed for the way only, or in chunks that http.client puts together only where it says no more.
     sent = answer.headers.get("transfer-encoding", "")
     ways = {name.strip().lower() for name in sent.split(",")}
-    if ways & PACKINGS or ("chunked" in ways and sent.lower() != "chunked"):
+    if ways & PACKINGS or ("chunked" in ways and not answer.chunked):
         return sent
     return "gzip" if kind != "other" and answer.body.startswith(GZIP_START) else None
 
@@ -491,11 +492,11 @@ def main(argv=None, clock=None):
         code = EXIT_TRUNCATED
     elif args.save:
         try:
-            with held_ctrl_c():
+            with held_ctrl_c(f"; {args.save} was saved"):
                 _save(args.save, body)
             result["saved"] = args.save
-        except KeyboardInterrupt:
-            print(f"fetch-page: stopped; {args.save} was saved.", file=sys.stderr)
+        except KeyboardInterrupt as stop:
+            print(f"fetch-page: stopped{stop}.", file=sys.stderr)
             return EXIT_STOPPED
         except SaveFailed as problem:
             warning = str(problem)
@@ -579,6 +580,7 @@ PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
 PIECE = 1024 * 1024
 FOLD = re.compile(r"[\r\n]+[ \t]*")  # a header carried on to the next line
+ALL_COUNT = ("content-encoding", "transfer-encoding")  # headers that may be given in several lines
 # A year of two digits, between the month and the time: 25 Dec 26 14:05, 25-Dec-26 14:05.
 TWO_DIGIT_YEAR = re.compile(r"\d[ -][a-z]+[ -]\d\d\s+\d\d?:", re.IGNORECASE)
 TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"
@@ -668,7 +670,10 @@ def _read_up_to(response, limit):
     while limit > 0:
         try:
             piece = response.read(min(limit, PIECE))
-        except (http.client.IncompleteRead, ConnectionError, ValueError) as problem:
+        except socket.timeout:
+            piece = b""
+            broken_off = "the site stopped sending before the whole answer had come"
+        except (http.client.IncompleteRead, OSError, ValueError) as problem:
             # ValueError: a length below 0 before a piece, in later Pythons.
             piece = getattr(problem, "partial", b"")
             broken_off = "the connection ended before the whole answer had come"
@@ -677,6 +682,31 @@ def _read_up_to(response, limit):
         if broken_off or not piece:
             break
     return b"".join(pieces), broken_off
+
+
+def _headers_of(response):
+    """The headers, their names in lower case; the last of a name counts, but all of ALL_COUNT."""
+    headers = {}
+    for name, value in response.getheaders():
+        name, value = name.lower(), FOLD.sub(" ", value)
+        if name in ALL_COUNT and name in headers:
+            value = f"{headers[name]}, {value}"
+        headers[name] = value
+    return headers
+
+
+def _location(headers):
+    """The address a redirect gives, as text.
+
+    Python reads headers as latin-1, a character for each byte. A site that writes an address in
+    raw UTF-8 means its characters; of any other set only the bytes are known, and are sent back.
+    """
+    text = headers.get("location", "").strip(" \t\r\n")  # not all white space: a byte may look it
+    raw = text.encode("latin-1", errors="replace")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return "".join(chr(byte) if byte < 128 else f"%{byte:02X}" for byte in raw)
 
 
 def _get_once(url, timeout, extra, max_bytes, public_only):
@@ -701,7 +731,7 @@ def _get_once(url, timeout, extra, max_bytes, public_only):
         connection.request("GET", target, headers=sent)
         response = connection.getresponse()
         open_ended = response.length is None and not response.chunked
-        headers = {name.lower(): FOLD.sub(" ", value) for name, value in response.getheaders()}
+        headers = _headers_of(response)
         first, broken_off = _read_up_to(response, SNIFF)
         kind = kind_of(headers.get("content-type", ""), first)
         cap = _cap_for(kind, max_bytes)
@@ -721,6 +751,7 @@ def _get_once(url, timeout, extra, max_bytes, public_only):
             body[:cap],
             truncated,
             broken_off,
+            bool(response.chunked),
             open_ended,
             connection.public,
         )
@@ -779,7 +810,7 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
         result["status"] = answer.status
         if answer.status not in REDIRECTS:
             break
-        location = answer.headers.get("location", "").strip()
+        location = _location(answer.headers)
         if not location:
             return _cannot_tell(result, f"a {answer.status} redirect with no address to go to")
         if hops == MAX_REDIRECTS:
@@ -859,7 +890,8 @@ def _cannot_tell(result, detail):
 
 def _warning(result):
     """The plain message on stderr for anything but ok, or None."""
-    verdict, status, detail = result["verdict"], result["status"], result["detail"]
+    verdict, status = result["verdict"], result["status"]
+    detail = showable(result["detail"] or "")
     if verdict == "refused":
         why = f"HTTP {status}" if result["refused_by"] == "status" else result["refused_by"]
         return (
@@ -910,4 +942,4 @@ def _report(result, as_json):
         print_json(result)
     else:
         for field in FIELDS:
-            print(f"{field}: {_shown(result[field])}")
+            print(f"{field}: {showable(_shown(result[field]))}")

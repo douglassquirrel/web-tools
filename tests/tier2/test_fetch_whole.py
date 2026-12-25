@@ -285,7 +285,6 @@ def test_a_way_of_sending_that_cannot_be_undone_is_could_not_tell(fetch, raw, se
     assert (code, f"packed ({sent})" in result["detail"]) == (6, True)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("first", ["gzip", "identity"])
 def test_ways_of_sending_on_two_lines_are_read_together(fetch, raw, first):
     address = raw(
@@ -298,7 +297,6 @@ def test_ways_of_sending_on_two_lines_are_read_together(fetch, raw, first):
     assert (code, f"packed ({first}, chunked)" in str(result["detail"])) == (6, True)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_packings_on_two_lines_are_read_together(fetch, raw):
     address = raw(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: br\r\n"
@@ -345,7 +343,6 @@ def stalling():
         one.close()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "status, code, detail", [(200, 6, STALLED), (404, 4, None), (403, 3, None)]
 )

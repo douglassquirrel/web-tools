@@ -187,7 +187,6 @@ def test_ctrl_c_while_saving_waits_until_the_file_is_whole(fetch, site, tmp_path
     assert target.read_bytes() == site.routes["/p"].body
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_the_save_fails_does_not_say_that_it_was_saved(
     fetch, site, tmp_path, monkeypatch
 ):

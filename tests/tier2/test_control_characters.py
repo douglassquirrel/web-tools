@@ -22,7 +22,6 @@ def read(tmp_path, capsys, body, *flags):
     return code, capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_title_with_an_escape_is_shown_without_it(fetch, site):
     site.routes["/p"] = page(title=f"News{ESC}verdict")
     code, out, _ = fetch(site.url("/p"))
@@ -30,7 +29,6 @@ def test_a_title_with_an_escape_is_shown_without_it(fetch, site):
     assert "title: News\ufffd[2Jverdict" in out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("header, field", [("ETag", "etag"), ("Content-Type", "content_type")])
 def test_a_header_with_control_characters_is_shown_without_them(fetch, site, header, field):
     site.routes["/p"] = Answer(200, b"<html><p>words</p>", {header: f'"a{ESC}\x9b1m"'})
@@ -39,7 +37,6 @@ def test_a_header_with_control_characters_is_shown_without_them(fetch, site, hea
     assert f'{field}: "a\ufffd[2J\ufffd1m"' in out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_escapes_them_and_loses_nothing(fetch, site):
     site.routes["/p"] = page(headers={"ETag": f'"a{ESC}\x9b1m\x7f"'})
     _, out, _ = fetch(site.url("/p"), "--json")
@@ -47,7 +44,6 @@ def test_json_escapes_them_and_loses_nothing(fetch, site):
     assert json.loads(out)["etag"] == f'"a{ESC}\x9b1m\x7f"'
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_redirect_that_turns_the_writing_round_is_shown_without_it(fetch, site):
     to = "ftp://files.example/\u202egnp.exe\u2066"
     site.routes["/a"] = redirect(to.encode().decode("latin-1"))
@@ -57,7 +53,6 @@ def test_a_redirect_that_turns_the_writing_round_is_shown_without_it(fetch, site
         assert controls(text) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_save_page_shows_and_writes_none(save, site, folders):
     sources, text = folders
     site.routes["/p"] = page(title=f"News{ESC}", text=f"one{ESC}two\x7f\x90 {WORDS}")
@@ -69,7 +64,6 @@ def test_save_page_shows_and_writes_none(save, site, folders):
     assert (sources / "p.html").read_bytes() == site.routes["/p"].body
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_save_page_says_why_not_without_them(save, site, folders):
     sources, text = folders
     site.routes["/a"] = redirect("ftp://files.example/\x9b2J")
@@ -77,7 +71,6 @@ def test_save_page_says_why_not_without_them(save, site, folders):
     assert (code, controls(err)) == (6, [])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_page_text_gives_none_in_text_links_author_or_address(tmp_path, capsys):
     body = (
         f'<html><head><title>T{ESC}</title><meta name="author" content="A{ESC}">'
@@ -93,7 +86,6 @@ def test_page_text_gives_none_in_text_links_author_or_address(tmp_path, capsys):
     assert block["styles"] == [{"style": "bold", "text": "bo\ufffdld", "start": 8}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_control_character_written_as_a_number_is_not_given_either(tmp_path, capsys):
     _, out = read(tmp_path, capsys, "<title>a&#27;]0;x&#7;b</title><p>one&#27;[2J&#8238;two</p>")
     assert controls(out) == []

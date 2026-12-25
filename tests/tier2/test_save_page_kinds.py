@@ -103,7 +103,6 @@ def test_a_page_with_only_cloudflares_passive_script_is_saved(save, site, folder
     assert sorted(everything(sources)) == ["src.html", "text", "text/src.html.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_called_a_pdf_is_saved_as_a_page(save, site, folders):
     sources, _ = folders
     body = b"<html><body><p>" + b"word " * 150 + b"</p></body></html>"
@@ -113,7 +112,6 @@ def test_a_page_called_a_pdf_is_saved_as_a_page(save, site, folders):
     assert everything(sources) == ["src.html", "text", "text/src.html.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_bot_check_called_a_pdf_is_refused(save, site, folders):
     answer = page(title="Just a moment...", headers={"Content-Type": "application/pdf"})
     site.routes["/r"] = answer

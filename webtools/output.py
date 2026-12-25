@@ -3,12 +3,15 @@
 import contextlib
 import json
 import os
+import re
 import signal
 import sys
 
 EXIT_STOPPED = 130
 EXIT_NOT_WRITTEN = 74  # as other programs have it, for a fault in reading or writing
 EXIT_CLOSED = 141  # what a shell reports for a program stopped by a closed pipe
+# Control characters (ESC begins a command to it), and those that turn the direction of the writing.
+ACTS_ON_A_TERMINAL = re.compile("[\0-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
 
 def run(main):
@@ -43,6 +46,11 @@ def _write_nowhere(*streams):
         os.dup2(nowhere, stream.fileno())
 
 
+def showable(text):
+    """Text for one line of output, with U+FFFD for what could do something to a terminal."""
+    return ACTS_ON_A_TERMINAL.sub("\ufffd", text)
+
+
 def print_json(data):
     """One JSON object, as written, or all in ASCII where the terminal cannot show it."""
     text = json.dumps(data, ensure_ascii=False)
@@ -50,19 +58,24 @@ def print_json(data):
         text.encode(getattr(sys.stdout, "encoding", None) or "utf-8")
     except UnicodeEncodeError:
         text = json.dumps(data)
-    print(text)
+    # What JSON leaves as it is of them; the value stays the same.
+    print(ACTS_ON_A_TERMINAL.sub(lambda found: f"\\u{ord(found.group()):04x}", text))
 
 
 @contextlib.contextmanager
 def held_ctrl_c(done=""):
     """Ctrl-C while inside takes effect at the end, so that what is being written is whole.
 
-    done: what to say then, of what was written.
+    done: what to say then, of what was written. If it could not be written, that is said instead.
     """
     held = []
     before = signal.signal(signal.SIGINT, lambda *_: held.append(True))
     try:
         yield
+    except Exception as problem:
+        if held:
+            raise KeyboardInterrupt(f"; {str(problem).rstrip('.')}") from None
+        raise
     finally:
         signal.signal(signal.SIGINT, before)
     if held:

@@ -107,7 +107,6 @@ def as_sent(address):
     return address.encode("utf-8").decode("latin-1")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "to, asked",
     [
@@ -124,7 +123,6 @@ def test_a_redirect_written_in_raw_utf_8_goes_where_it_says(fetch, site, to, ask
     assert (code, result["title"], result["final_url"]) == (0, "Arrived", site.url(to))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_redirect_in_another_character_set_is_asked_for_byte_by_byte(fetch, site):
     site.routes["/a"] = redirect("/caf\xe9")
     site.routes["/caf%E9"] = page(title="Arrived")

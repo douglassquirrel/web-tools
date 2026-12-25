@@ -39,7 +39,6 @@ def test_ctrl_c_works_as_ever_afterwards(save, site, folders):
     assert signal.getsignal(signal.SIGINT) is before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_a_write_fails_stops_a_list(save, site, folders, tmp_path, monkeypatch):
     sources, text = folders
     site.routes["/p"] = site.routes["/q"] = page(text="words " * 150)

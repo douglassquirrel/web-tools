@@ -91,12 +91,13 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 | `broken` | 404 or 410. |
 | `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
 | `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. A `Retry-After` it sends is given in `detail` ("the site asks to wait 120 seconds"). |
-| `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
+| `unreachable` | No answer at all: a name that does not resolve, a refused connection, a timeout. |
 | `could not tell` | Anything else: another status (a 202 or 206 too), a page that is not whole or not as it was asked for (below), more than 5 redirects, or a redirect that is not followed; `detail` says what. |
 
 **Not the whole page.** These are `could not tell`, and nothing is saved: an answer that breaks off before
 its end ("the connection ended after 30000 of 80000 bytes"); one the site sent packed (gzip, say), though
-it was asked not to; a 200 with nothing in it.
+it was asked not to; a 200 with nothing in it; one where the site stops sending half way. A 404, or any
+other verdict told by the status, stands all the same.
 
 **This machine and private networks.** Neither a name on the web that leads to one nor a redirect from the
 web gets anything sent there: the address really reached is looked at first (`could not tell`). This
@@ -140,7 +141,7 @@ false), or with `--json` as one object with the same names (a missing value `nul
 | `size`, `truncated` | How many bytes were read, and whether the cap cut it short. |
 | `fetched_at` | When, in UTC. |
 | `last_modified` | When the page, or picture, was last changed, in UTC, by the last answer's `Last-Modified` header. Missing where the server sends none, or one that cannot be read or has no time zone. It is only the server's word, and it changes no verdict. |
-| `etag` | The site's own mark for this version of the page (its `ETag` header), as given, quotes included. |
+| `etag` | The site's own mark for this version of the page (its `ETag` header), as given, quotes included. To give one back, take it from `--json`, which changes nothing in it. |
 | `saved` | The file written, if any. |
 | `detail` | What went wrong, in words, where something did; for an `ok` page, what there is to doubt. |
 
@@ -172,6 +173,12 @@ fetch-page: the page is not there (HTTP 404). Check the address.
 verdict: broken
 ...
 ```
+
+**Control characters** that a site or a page sends (an ESC could clear your terminal, or write over a line)
+are `�` in the plain report, and so are the marks that turn the direction of writing. `--json` writes them
+as `\u001b`, so nothing is lost. In the text of a page (`page-text`, `save-page`) control characters are `�`
+in both forms, with the two marks that turn letters round whatever they are; the other marks of direction,
+ordinary in Hebrew and Arabic, are kept there.
 
 The report goes to standard output and any message to standard error, so a program can read the
 report and the exit code alone.
@@ -248,7 +255,7 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 
 | What came back | What it writes |
 |---|---|
-| An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`), a blank line, then the text as `page-text` gives it |
+| An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`, `detail`), a blank line, then the text as `page-text` gives it |
 | An `ok` PDF | `DIR/NAME.pdf`, and no text file (it says so): make its text with a PDF tool |
 | An `ok` answer that is neither (an image, plain text), also where the site calls it a web page | Nothing |
 | Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
@@ -260,7 +267,12 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   effect when both are there. Only a `kill -9`, or the machine going down, can leave a hidden
   `.web-tools-part-...` file, which may be deleted, or in a rare moment a page without its text.
 - **A doubt is said.** What `fetch-page` gives in `detail` for an `ok` page (a redirect from https to http, a
-  page whose end is not known) is added to the line that says what was saved.
+  page whose end is not known) is added to the line that says what was saved, and stands as `detail` in the
+  text file's header, which is empty otherwise. With `--from` the tally counts such pages ("1 in doubt").
+- **Another page than the one asked for.** A site may send the address of a page that is gone to its front
+  page. When the page came from another address, the line says so ("sent on to ADDRESS: check that it is
+  the page"), and the tally counts it ("1 sent on"). A change from http to https, of `www.` or of a last
+  `/` is not counted. The page is saved, and the exit code stays, since most such moves are honest.
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
@@ -290,6 +302,7 @@ status: 200
 scope: article
 author: Sam Reporter
 words: 20
+detail: 
 
 # Harbour reopens
 
@@ -374,7 +387,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (744 tests, about 8 seconds) needs no network: every fetch is from a test server on
+The suite (799 tests, about 10 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -482,6 +495,16 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: a file being saved has its name only when it is whole, and a `kill` waits until it is, as
   Ctrl-C did already: a stop could leave half a page under a source's name, which then counted as saved.
 - 25 December 2026: `page-text` reads a UTF-16 page with a byte-order mark, which it took for binary data.
+- 25 December 2026: `save-page` says when a page came from another address than the one asked for, on its line
+  and in the tally. The text file's header has one more line, `detail`, after `words`: what there is to doubt
+  about the page, or nothing; the tally counts pages in doubt.
+- 25 December 2026: control characters from a page or a site no longer reach your terminal or a text file
+  (`�`, or an escape in `--json`).
+- 25 December 2026: a page that stops coming half way is `could not tell`, exit 6, no longer `unreachable`,
+  exit 5, and a 404 that does so stays `broken`.
+- 25 December 2026: mended: a redirect to an address written in raw UTF-8 (`/café`) went to a wrong one. A web
+  page that its site calls a PDF is read and saved as a page. Ctrl-C at the moment a file could not be
+  written stops a list, and no longer says that the file was saved.
 
 ## Contributing
 
