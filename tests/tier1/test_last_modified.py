@@ -50,7 +50,6 @@ def test_a_time_with_no_zone_gives_none_and_is_not_guessed(header):
     assert fetch_page.last_modified_of({"last-modified": header}) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "header",
     [

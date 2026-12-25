@@ -61,7 +61,7 @@ def is_sign_in_address(url):
     return any(part.lower() in SIGN_IN_PATH_PARTS for part in parts.path.split("/"))
 
 
-def refusal_test(headers, final_url, kind, body, title):
+def refusal_test(headers, final_url, kind, body, title, truncated=False):
     """The name of the first refusal test this answer fails, or None."""
     lowered = (title or "").lower().replace("…", "...")
     if any(phrase in lowered for phrase in BOT_TITLES):
@@ -70,7 +70,7 @@ def refusal_test(headers, final_url, kind, body, title):
         return "sign-in address"
     if headers.get("cf-mitigated", "").strip().lower() == "challenge":
         return "challenge header"
-    if kind == "html" and len(body) < SMALL_PAGE:
+    if kind == "html" and len(body) < SMALL_PAGE and not truncated:
         lowered_body = body.lower()
         if CHALLENGE_PLATFORM.search(lowered_body) or any(
             marker in lowered_body for marker in CHALLENGE_MARKERS
@@ -84,10 +84,11 @@ def refusal_test(headers, final_url, kind, body, title):
     return None
 
 
-def classify(status, headers, final_url, kind, body, title, conditional=False):
+def classify(status, headers, final_url, kind, body, title, conditional=False, truncated=False):
     """The verdict for one answer, and the name of the refusal test that fired (or None).
 
     conditional: whether the request asked for the page only if it had changed.
+    truncated: whether the body was cut short, so that its size says nothing of the page's.
     """
     if status in (401, 403):
         return ("refused", "status")
@@ -95,7 +96,7 @@ def classify(status, headers, final_url, kind, body, title, conditional=False):
         return ("broken", None)
     if status == 429:
         return ("later", None)
-    test = refusal_test(headers, final_url, kind, body, title)
+    test = refusal_test(headers, final_url, kind, body, title, truncated)
     if test:
         return ("refused", test)
     if status == 503:
@@ -429,6 +430,9 @@ PAGE_CAP = 2 * 1024 * 1024
 PDF_CAP = 50 * 1024 * 1024
 SNIFF = 1024
 PIECE = 1024 * 1024
+FOLD = re.compile(r"[\r\n]+[ \t]*")  # a header carried on to the next line
+# Some servers write year 1 for "no date"; the parser would read it as 2001.
+YEAR_BELOW_100 = re.compile(r"[a-z][ -]00\d\d\b", re.IGNORECASE)
 TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -497,7 +501,7 @@ def _get_once(url, timeout, extra, max_bytes):
         sent = {**REQUEST_HEADERS, "User-Agent": user_agent_for(url), **extra}
         connection.request("GET", target, headers=sent)
         response = connection.getresponse()
-        headers = {name.lower(): value for name, value in response.getheaders()}
+        headers = {name.lower(): FOLD.sub(" ", value) for name, value in response.getheaders()}
         first = response.read(SNIFF)
         kind = kind_of(headers.get("content-type", ""), first)
         cap = _cap_for(kind, max_bytes)
@@ -515,11 +519,14 @@ def _in_utc(moment):
 
 def last_modified_of(headers):
     """The Last-Modified time in UTC, or None: missing, unreadable, or with no time zone."""
+    text = headers.get("last-modified", "")
+    if YEAR_BELOW_100.search(text):
+        return None
     try:
-        moment = parsedate_to_datetime(headers.get("last-modified", ""))
+        moment = parsedate_to_datetime(text)
         # A time with no zone is not known to be UTC, so it is not given as if it were.
         return _in_utc(moment) if moment.tzinfo else None
-    except (TypeError, ValueError, IndexError, OverflowError):  # how it fails varies by version
+    except Exception:  # noqa: BLE001 -- the parser fails in many ways, UnboundLocalError among them
         return None
 
 
@@ -562,7 +569,9 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
     kind = kind_of(content_type, body[:SNIFF])
     title = (read_page(body, content_type).title or None) if kind == "html" else None
     conditional = any(name in (extra or {}) for name in CONDITIONS)
-    verdict, refused_by = classify(status, headers, current, kind, body, title, conditional)
+    verdict, refused_by = classify(
+        status, headers, current, kind, body, title, conditional, truncated
+    )
     result.update(
         verdict=verdict,
         refused_by=refused_by,

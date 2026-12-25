@@ -3,6 +3,7 @@
 Each test gives it routes, {path: Answer}; it records every request it is sent.
 """
 
+import contextlib
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,7 +47,8 @@ class Site:
                 self.send_header("Content-Length", str(len(answer.body)))
                 self.send_header("Connection", "close")
                 self.end_headers()
-                self.wfile.write(answer.body)
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    self.wfile.write(answer.body)  # a client past its cap stops reading
 
             def log_message(self, *args):
                 pass

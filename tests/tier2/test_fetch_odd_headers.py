@@ -5,13 +5,11 @@ import json
 import pytest
 
 from tests.site import Answer, page
-
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+from webtools import fetch_page
 
 DOTTED = {"Last-Modified": "Fri, 25 Dec 2026 1.2.3.4 GMT"}
 
 
-@waiting
 def test_a_malformed_last_modified_is_empty_and_the_page_is_still_ok(fetch, site):
     site.routes["/p"] = page(headers=DOTTED)
     code, out, err = fetch(site.url("/p"), "--json")
@@ -20,7 +18,6 @@ def test_a_malformed_last_modified_is_empty_and_the_page_is_still_ok(fetch, site
     assert (facts["verdict"], facts["last_modified"]) == ("ok", None)
 
 
-@waiting
 def test_save_page_keeps_a_page_with_a_malformed_last_modified(save, site, folders):
     sources, text = folders
     site.routes["/p"] = page(text="words " * 150, headers=DOTTED)
@@ -29,16 +26,14 @@ def test_save_page_keeps_a_page_with_a_malformed_last_modified(save, site, folde
     assert (sources / "p.html").read_bytes() == site.routes["/p"].body
 
 
-@waiting
 @pytest.mark.parametrize(("header", "field"), [("ETag", "etag"), ("Content-Type", "content_type")])
 def test_a_header_folded_over_two_lines_is_one_line_of_the_report(fetch, site, header, field):
     site.routes["/p"] = Answer(200, b"<p>words</p>", {header: '"a"\r\n verdict: refused'})
     _, out, _ = fetch(site.url("/p"))
     assert f'{field}: "a" verdict: refused' in out.splitlines()
-    assert len(out.splitlines()) == 16
+    assert len(out.splitlines()) == len(fetch_page.FIELDS)
 
 
-@waiting
 @pytest.mark.parametrize(
     "head", [b'<div class="g-recaptcha">', b'<input type="password">', b"<p>captcha</p>"]
 )

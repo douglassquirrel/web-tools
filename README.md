@@ -60,7 +60,10 @@ your own instead, exactly as given, to every site.
 **Only if it has changed.** Keep the `etag` and `last_modified` a fetch reports, and give them back the
 next time with `--if-none-match` and `--if-modified-since` (either, or both). A site that supports it
 answers that the page has not changed, without sending it again: the verdict is then `not changed`,
-the exit code 10, and nothing is saved. A site that does not sends the page as ever.
+the exit code 10, and nothing is saved. A site that does not sends the page as ever. Keep the two only
+from a fetch whose page you kept: they are reported for a page cut short or not saved as well, and
+giving those back can get you `not changed` for a page you do not have. An answer may leave either
+one out, so do not replace one you have with an empty one.
 
 | Flag | What it does |
 |---|---|
@@ -72,7 +75,7 @@ the exit code 10, and nothing is saved. A site that does not sends the page as e
 | `--if-none-match TEXT` | Asks for the page only if its `etag` is no longer `TEXT`. Give it as reported, its quotes included: `'"abc"'` in a shell. |
 | `--if-modified-since TIME` | Asks for the page only if it has changed since `TIME`, in the form of `last_modified`: `2026-12-25T14:05:09Z`. |
 | `--max-bytes N` | Reads at most `N` bytes, whatever the kind, in place of the limits below. |
-| `--dry-run` | Says what it would fetch, the User-Agent it would send, and where it would save; makes no request. |
+| `--dry-run` | Says what it would fetch, the User-Agent it would send (and the `etag` or time, if given), and where it would save; makes no request. |
 
 Flags are written in full: a shortened one is refused (exit 2).
 
@@ -340,7 +343,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (453 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (464 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -406,6 +409,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   (`--max-bytes`), and an earlier `etag` or `last_modified` (`--if-none-match`, `--if-modified-since`):
   a page that has not changed is the new verdict `not changed`, exit 10. The report has one more line and
   name, `etag`, after `last_modified`. `page-text` and `save-page` now refuse a shortened flag too.
+- 25 December 2026: mended: since `last_modified` was added earlier the same day, a badly written
+  `Last-Modified` header could stop `fetch-page` and `save-page` with a Python traceback.
 
 ## Contributing
 
