@@ -211,12 +211,17 @@ redirect the output where you want it.
 - **What is left out is counted,** so that you know when to look: `left_out` says how many words of the page
   are not in the text, and where they stood: "3000 words outside the article, 240 in menus". With
   `--json` it is an object of numbers: `outside`, `menus`, `asides`, `header_and_footer`, `controls` and
-  `hidden`. Scripts, styles and drawings are not counted.
+  `hidden`. Scripts, styles, drawings, frames and formulas are not counted.
 - **Raised and lowered figures** never run into what stands before them: `10<sup>6</sup>` gives `10^6`,
-  `CO<sub>2</sub>` gives `CO_2`, `2<sup>n + 1</sup>` gives `2^(n + 1)`, and a footnote's mark that is a link
-  gives `[4]`. Raised letters that end a word or a number stay as they are: `19th`, `1er`, `BrandTM`. A
-  footnote's mark that is no link cannot be told from a power: `2019^4`.
+  `CO<sub>2</sub>` gives `CO_2`, `2<sup>n + 1</sup>` gives `2^(n + 1)`, `<sup>1</sup>/<sub>2</sub>` gives
+  `1/2`, and a footnote's mark that is a link gives `[4]`. Raised letters that end a word or a number stay as
+  they are: `19th`, `1er`, `XIXe`, `no`, `BrandTM`. Some things cannot be told apart: a footnote's mark that
+  is no link is given as a power (`2019^4`), so is the end of a word in one letter (`S^t`), and a power of
+  several letters is not marked (`2nk`).
 - **A formula** (`math`) leaves `[formula]` where it stood.
+- **The text in a form** is given, but does not decide which part of the page is taken, nor the title, unless
+  most of the page is in one.
+- **A link in a link,** which no page should have, is given as two.
 - **Kept,** in the page's order: headings with their level, paragraphs, list items and block
   quotes. Text loose in a `div` becomes a paragraph of its own.
 - **The character set** comes from a byte-order mark, else the page's `<meta>` tag, else UTF-8.
@@ -400,7 +405,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (867 tests, about 13 seconds) needs no network: every fetch is from a test server on
+The suite (906 tests, about 14 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);

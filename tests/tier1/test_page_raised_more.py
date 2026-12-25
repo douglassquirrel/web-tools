@@ -28,14 +28,12 @@ STORY = "<h1>Story</h1><p>Real story words here.</p>"
 # A form's own words do not decide what the page is about, unless the page is all in one.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_heading_in_a_form_decides_neither_the_article_nor_the_title():
     html = f"<main><form><h1>Search our site</h1></form></main><article>{STORY}</article>"
     assert taken(html) == ("article", ["Story", "Real story words here."])
     assert read(html).title == "Story"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_form_in_a_part_of_its_own_is_not_the_article():
     html = "<main><form>Search here</form></main><div role=main><p>one two three four</p></div>"
     assert taken(html) == ("main", ["one two three four"])
@@ -49,7 +47,6 @@ def test_a_page_all_in_one_form_is_chosen_from_like_any_other():
     assert read(html).title == "Story"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_title_taken_from_the_heading_reads_as_the_heading_does():
     page = read("<h1>Area 10<sup>6</sup> km</h1><p>words</p>")
     assert (page.title, page.blocks[0].text) == ("Area 10^6 km", "Area 10^6 km")
@@ -59,7 +56,6 @@ def test_the_title_taken_from_the_heading_reads_as_the_heading_does():
 # Endings in words, brackets there already, fractions.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -79,7 +75,6 @@ def test_words_and_fractions_read_as_they_are_meant(html, expected):
     assert text(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -102,7 +97,6 @@ def test_a_note_reads_the_same_wherever_its_link_stands(html, expected):
 # Links whose tags are not in order.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -118,13 +112,11 @@ def test_a_link_keeps_all_its_words(html, expected):
 # What is hidden.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("how", ["hidden", 'aria-hidden="true"'])
 def test_a_formula_that_is_itself_hidden_leaves_nothing(how):
     assert text(f"a <math {how}><mi>r</mi></math> b") == "a b"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_hidden_is_counted_as_hidden_whatever_it_is():
     html = "<article><header hidden>secret words here</header><p>words</p></article>"
     left_out = read(html).left_out

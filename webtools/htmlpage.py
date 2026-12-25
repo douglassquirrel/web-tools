@@ -245,6 +245,8 @@ class Block:
         self.links = links  # [{"text": ..., "href": ...}]
         self.inside = inside  # the open containers, outermost first: (("main", 0), ("article", 2))
         self.in_article = False
+        self.in_form = False
+        self.h1 = None  # for the text of an <h1>, which one it is, counted from 1
         self.styles = []
 
 
@@ -252,13 +254,16 @@ class Page:
     def __init__(self):
         self.title = ""
         self.og_title = ""
-        self.first_h1 = ""
         self.author = ""
         self.canonical = ""
         self.og_url = ""
         self.blocks = []
         self.has_article = False
         self.left_out = dict.fromkeys(PLACES, 0)  # words not given, by where they stood
+
+
+def _is_hidden(attrs):
+    return "hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true"
 
 
 class _Open:
@@ -286,8 +291,7 @@ class _Reader(HTMLParser):
         self.title_parts = None
         self.title_done = False
         self.title_alone = False  # whether only the words of an open title came since its tag
-        self.h1_parts = None
-        self.h1_done = False
+        self.h1s = 0  # how many <h1> have begun
 
     # -- what is open ---------------------------------------------------------------------------
 
@@ -301,7 +305,7 @@ class _Reader(HTMLParser):
         return any(element.container for element in self.open)
 
     def _push(self, tag, attrs):
-        hidden = "hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true"
+        hidden = _is_hidden(attrs)
         site_part = tag in SITE_PARTS and not self._in_container()
         skips = tag in SKIPPED or hidden or site_part
         container = None
@@ -316,7 +320,7 @@ class _Reader(HTMLParser):
         self.open.append(element)
         if skips:
             if not self.skipping:
-                self.place = PLACE_OF.get(tag, "hidden")
+                self.place = "hidden" if hidden else PLACE_OF.get(tag, "hidden")
             self.skipping += 1
             self.wordless += tag in NO_WORDS
 
@@ -375,7 +379,11 @@ class _Reader(HTMLParser):
             kind, level = self.kind_at_start
             block = Block(kind, level, text, links, self.inside_at_start)
             block.styles = [{"style": "bold", "text": t, "start": s} for t, s in bold_runs]
+            block.in_form, block.h1 = self.in_form_at_start, self.h1_at_start
             self.page.blocks.append(block)
+        self._begin_block()
+
+    def _begin_block(self):
         # A link still open goes on in the next block; a raised figure does not.
         self.parts = [] if self.link is None else [("open", "a", self.link)]
         self.begun = False
@@ -398,28 +406,23 @@ class _Reader(HTMLParser):
         if tag == "a" and not self.skipping:
             self.link = attrs.get("href", "")
             self.parts.append(("open", "a", self.link))
-        if tag == "math" and not self.skipping:
+        if tag == "math" and not self.skipping and not _is_hidden(attrs):
             self._text(FORMULA)
         if tag in VOID:
             return
         self._push(tag, attrs)
         if tag in RAISED and not self.skipping:
             self.parts.append(("open", tag, None))
-        if tag == "h1" and not self.h1_done and not self.skipping:
-            self.h1_parts = []
+        if tag == "h1":
+            self.h1s += 1
 
     def handle_endtag(self, tag):
         if tag == "title" and self.title_parts is not None:
             if self.title_alone:
-                self.parts = []  # nothing but the title came since: it is not text as well
-                self.begun = False
+                self._begin_block()  # nothing but the title came since: it is not text as well
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
-        if tag == "h1" and self.h1_parts is not None:
-            self.page.first_h1 = tidy("".join(self.h1_parts))
-            self.h1_parts = None
-            self.h1_done = True
         if tag == "a" and self.link is not None:
             self.parts.append(("close", "a", None))
             self.link = None
@@ -443,8 +446,6 @@ class _Reader(HTMLParser):
             if not self.wordless:
                 self.page.left_out[self.place] += len(data.split())
             return
-        if self.h1_parts is not None:
-            self.h1_parts.append(data)
         self._text(data)
 
     def _text(self, data):
@@ -452,6 +453,8 @@ class _Reader(HTMLParser):
             self.begun = True
             self.kind_at_start = self._kind()
             self.inside_at_start = self._inside()
+            self.in_form_at_start = self._is_open("form")
+            self.h1_at_start = self.h1s if self._is_open("h1") else None
         self.parts.append(("text", data, any(e.tag in BOLD for e in self.open)))
 
     def _read_head(self, tag, attrs):
@@ -508,8 +511,21 @@ def read_page(body, content_type=""):
     reader.feed(text)
     reader.close()
     page = reader.page
-    page.title = page.title or page.og_title or page.first_h1
+    page.title = page.title or page.og_title or _first_h1(page.blocks)
     return page
+
+
+def _that_decide(blocks):
+    """The blocks that show what the page is about: not a form's, unless most of its words are in one."""
+    others = [block for block in blocks if not block.in_form]
+    return others if 2 * _count(others) >= _count(blocks) else blocks
+
+
+def _first_h1(blocks):
+    """The text of the first <h1> that has any, or ""."""
+    blocks = _that_decide(blocks)
+    first = next((block.h1 for block in blocks if block.h1), None)
+    return " ".join(block.text for block in blocks if first and block.h1 == first)
 
 
 def _own_article(blocks):
@@ -544,7 +560,7 @@ def choose(page, whole=False):
     The part taken is the page's own article (see _own_article); with none, or with whole=True,
     the whole page.
     """
-    own = _own_article(page.blocks)
+    own = _own_article(_that_decide(page.blocks))
     for block in page.blocks:
         block.in_article = own is not None and own in block.inside
     if own is None or whole:
