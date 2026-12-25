@@ -216,6 +216,11 @@ def _check_save(path):
     return path
 
 
+def _extra_headers(args):
+    """The headers the flags ask for, to send with every request."""
+    return {"User-Agent": NAMED_AGENT} if args.named else {}
+
+
 def main(argv=None, clock=None):
     try:
         args = _parser().parse_args(argv)
@@ -227,8 +232,9 @@ def main(argv=None, clock=None):
         return EXIT_USAGE
     except SystemExit as stop:  # --help
         return stop.code
+    extra = _extra_headers(args)
     if args.dry_run:
-        agent = user_agent_for(args.url, args.named)
+        agent = extra.get("User-Agent") or user_agent_for(args.url)
         if args.json:
             would = {
                 "would_fetch": args.url,
@@ -243,7 +249,7 @@ def main(argv=None, clock=None):
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
     try:
-        result, body = fetch(args.url, check_timeout(args.timeout), clock, args.named)
+        result, body = fetch(args.url, check_timeout(args.timeout), clock, extra)
     except KeyboardInterrupt:
         print("fetch-page: stopped; nothing was saved.", file=sys.stderr)
         return EXIT_STOPPED
@@ -309,10 +315,10 @@ WIKIMEDIA = (
 )
 
 
-def user_agent_for(url, named=False):
-    """The named agent if asked for, or for Wikimedia's sites; the browser-like one elsewhere."""
+def user_agent_for(url):
+    """The named agent for Wikimedia's sites and their subdomains, the browser-like one elsewhere."""
     host = (urlsplit(url).hostname or "").lower()
-    if named or any(host == site or host.endswith("." + site) for site in WIKIMEDIA):
+    if any(host == site or host.endswith("." + site) for site in WIKIMEDIA):
         return NAMED_AGENT
     return USER_AGENT
 
@@ -340,14 +346,14 @@ class Unreadable(Exception):
     """Something came, but not an HTTP answer that can be read: could not tell."""
 
 
-def _get(url, timeout, named):
+def _get(url, timeout, extra):
     """One GET, no redirects followed: (status, headers, body, truncated).
 
     Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail.
     """
     host = urlsplit(url).hostname
     try:
-        return _get_once(url, timeout, named)
+        return _get_once(url, timeout, extra)
     except socket.gaierror:
         raise Unanswered(f"the name {host} does not resolve") from None
     except ConnectionRefusedError:
@@ -366,7 +372,7 @@ def _get(url, timeout, named):
         ) from None
 
 
-def _get_once(url, timeout, named):
+def _get_once(url, timeout, extra):
     parts = urlsplit(url)
     if parts.scheme.lower() == "https":
         connection = http.client.HTTPSConnection(
@@ -378,7 +384,7 @@ def _get_once(url, timeout, named):
     if parts.query:
         target += "?" + quote(parts.query, safe=QUERY_SAFE)
     try:
-        sent = dict(REQUEST_HEADERS, **{"User-Agent": user_agent_for(url, named)})
+        sent = {**REQUEST_HEADERS, "User-Agent": user_agent_for(url), **extra}
         connection.request("GET", target, headers=sent)
         response = connection.getresponse()
         headers = {name.lower(): value for name, value in response.getheaders()}
@@ -407,8 +413,11 @@ def last_modified_of(headers):
         return None
 
 
-def fetch(url, timeout, clock, named=False):
-    """Fetch one address and return the facts about it (a dict of FIELDS)."""
+def fetch(url, timeout, clock, extra=None):
+    """Fetch one address and return the facts about it (a dict of FIELDS) and the body.
+
+    extra: headers to send with every request, in place of any of the same name.
+    """
     result = dict.fromkeys(FIELDS)
     result.update(url=url, final_url=url, truncated=False)
     result["fetched_at"] = _in_utc(clock())
@@ -417,7 +426,7 @@ def fetch(url, timeout, clock, named=False):
     while True:
         result["final_url"] = current
         try:
-            status, headers, body, truncated = _get(current, timeout, named)
+            status, headers, body, truncated = _get(current, timeout, extra or {})
         except Unanswered as problem:
             result.update(verdict="unreachable", detail=str(problem))
             return result, b""
