@@ -39,7 +39,7 @@ would save to: story.html
 ### fetch-page
 
 ```
-fetch-page URL [--save FILE] [--json] [--timeout SECONDS] [--dry-run]
+fetch-page URL [--save FILE] [--json] [--timeout SECONDS] [--named] [--dry-run]
 ```
 
 Fetches one `http` or `https` address and reports what came back. It follows redirects itself (at
@@ -52,13 +52,18 @@ else. Wikimedia's sites (Wikipedia, Wiktionary, Wikidata and their sisters) are 
 policy asks automated tools to say who they are and how to reach the maker, and they limit
 anonymous ones. To those it sends `web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)`.
 The choice is made for each request, redirects included, and `--dry-run` says which it would send.
+With `--named` it sends that name to any site: for a service meant for programs, where saying so is
+the honest thing. The name gives the address of this repository.
 
 | Flag | What it does |
 |---|---|
 | `--save FILE` | Writes the body, exactly as fetched, to `FILE`, which must not exist yet. Only an `ok` page that was not cut short is saved. |
 | `--json` | One JSON object instead of plain lines. |
 | `--timeout SECONDS` | How long to wait for a silent site (default 30). |
+| `--named` | Tells any site that the request comes from this program, not a browser (above). |
 | `--dry-run` | Says what it would fetch, the User-Agent it would send, and where it would save; makes no request. |
+
+Flags are written in full: a shortened one is refused (exit 2).
 
 It reads at most 2 MB of a page and 50 MB of a PDF (told by its content type, or by a body
 beginning `%PDF`). A longer body is cut short, reported as `truncated`, and never saved.
@@ -98,6 +103,7 @@ false), or with `--json` as one object with the same names (a missing value `nul
 | `title` | The page's title, for HTML (`<title>`, else `og:title`, else the first `h1`). |
 | `size`, `truncated` | How many bytes were read, and whether the cap cut it short. |
 | `fetched_at` | When, in UTC. |
+| `last_modified` | When the page, or picture, was last changed, in UTC, by the last answer's `Last-Modified` header. Missing where the server sends none, or one that cannot be read or has no time zone. It is only the server's word, and it changes no verdict. |
 | `saved` | The file written, if any. |
 | `detail` | What went wrong, in words, where something did. |
 
@@ -115,12 +121,13 @@ kind: html
 title: Harbour reopens | Example Gazette
 size: 552
 truncated: no
-fetched_at: 2026-11-28T10:36:49Z
+fetched_at: 2026-12-25T15:40:33Z
+last_modified: 2026-12-25T15:40:32Z
 saved: story.html
 detail: 
 
 $ fetch-page http://127.0.0.1:8765/story.html --json
-{"verdict": "ok", "refused_by": null, "url": "http://127.0.0.1:8765/story.html", "final_url": "http://127.0.0.1:8765/story.html", "status": 200, "content_type": "text/html", "kind": "html", "title": "Harbour reopens | Example Gazette", "size": 552, "truncated": false, "fetched_at": "2026-11-28T10:36:49Z", "saved": null, "detail": null}
+{"verdict": "ok", "refused_by": null, "url": "http://127.0.0.1:8765/story.html", "final_url": "http://127.0.0.1:8765/story.html", "status": 200, "content_type": "text/html", "kind": "html", "title": "Harbour reopens | Example Gazette", "size": 552, "truncated": false, "fetched_at": "2026-12-25T15:40:33Z", "last_modified": "2026-12-25T15:40:32Z", "saved": null, "detail": null}
 
 $ fetch-page http://127.0.0.1:8765/gone.html
 fetch-page: the page is not there (HTTP 404). Check the address.
@@ -318,7 +325,7 @@ With `--from`: 0 when every page was saved, 1 when any page was not or a line wa
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (368 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (404 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -344,7 +351,8 @@ size `fetch-page` reported. The fourth saves `example-kept.html` and `text/examp
 exits 10, since example.com has only about 25 words. The last two check the named User-Agent: the
 dry run shows `web-tools-fetch-page/1 (...)`, and the fetch gives `verdict: ok`, `status: 200`,
 `title: Example - Wikipedia`. Done on 28 November 2026 under the Mac's own Python 3.9.6: all as
-expected, https certificates checked. Wikipedia had given the browser-like agent 429.
+expected, https certificates checked. Wikipedia had given the browser-like agent 429. On 25 December
+2026 the first command was run again, with and without `--named`: both `ok`, with a `last_modified`.
 
 ## Known limitations and non-goals
 
@@ -374,6 +382,9 @@ expected, https certificates checked. Wikipedia had given the browser-like agent
   between pages from the same site.
 - 28 November 2026: `fetch-page` no longer takes Cloudflare's passive script (`challenge-platform/.../scripts/jsd/`)
   alone for a bot check; a page it used to call `refused` (`challenge markup`) may now be `ok`, and `save-page` saves it.
+- 25 December 2026: `fetch-page` reports `last_modified`, after `fetched_at`: one more line in the plain
+  report and one more name in the JSON. `--named` tells any site that the request comes from a program.
+  A shortened flag (`--time` for `--timeout`), which used to be accepted, is now refused with exit 2.
 
 ## Contributing
 

@@ -152,7 +152,8 @@ exit codes:
 It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
 no archive service, no lookup, no telemetry. It names itself as a browser does, except to
 Wikimedia's sites (Wikipedia and its sisters), whose policy asks tools to say who they are:
-there it sends "web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)".
+there, and everywhere with --named, it sends
+"web-tools-fetch-page/1 (https://github.com/douglassquirrel/web-tools)".
 """
 
 
@@ -179,6 +180,12 @@ def _parser():
         metavar="SECONDS",
         default="30",
         help="give up on a silent site after this long (default 30)",
+    )
+    parser.add_argument(
+        "--named",
+        action="store_true",
+        help="tell any site that the request comes from this program, for a service meant for "
+        "programs (the name sent, below, gives this repository's address)",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="say what would be fetched and saved; fetch nothing"
@@ -221,7 +228,7 @@ def main(argv=None, clock=None):
     except SystemExit as stop:  # --help
         return stop.code
     if args.dry_run:
-        agent = user_agent_for(args.url)
+        agent = user_agent_for(args.url, args.named)
         if args.json:
             would = {
                 "would_fetch": args.url,
@@ -236,7 +243,7 @@ def main(argv=None, clock=None):
         return 0
     clock = clock or (lambda: datetime.datetime.now(datetime.timezone.utc))
     try:
-        result, body = fetch(args.url, check_timeout(args.timeout), clock)
+        result, body = fetch(args.url, check_timeout(args.timeout), clock, args.named)
     except KeyboardInterrupt:
         print("fetch-page: stopped; nothing was saved.", file=sys.stderr)
         return EXIT_STOPPED
@@ -302,10 +309,10 @@ WIKIMEDIA = (
 )
 
 
-def user_agent_for(url):
-    """The named agent for Wikimedia's sites and their subdomains, the browser-like one elsewhere."""
+def user_agent_for(url, named=False):
+    """The named agent if asked for, or for Wikimedia's sites; the browser-like one elsewhere."""
     host = (urlsplit(url).hostname or "").lower()
-    if any(host == site or host.endswith("." + site) for site in WIKIMEDIA):
+    if named or any(host == site or host.endswith("." + site) for site in WIKIMEDIA):
         return NAMED_AGENT
     return USER_AGENT
 
@@ -333,14 +340,14 @@ class Unreadable(Exception):
     """Something came, but not an HTTP answer that can be read: could not tell."""
 
 
-def _get(url, timeout):
+def _get(url, timeout, named):
     """One GET, no redirects followed: (status, headers, body, truncated).
 
     Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail.
     """
     host = urlsplit(url).hostname
     try:
-        return _get_once(url, timeout)
+        return _get_once(url, timeout, named)
     except socket.gaierror:
         raise Unanswered(f"the name {host} does not resolve") from None
     except ConnectionRefusedError:
@@ -359,7 +366,7 @@ def _get(url, timeout):
         ) from None
 
 
-def _get_once(url, timeout):
+def _get_once(url, timeout, named):
     parts = urlsplit(url)
     if parts.scheme.lower() == "https":
         connection = http.client.HTTPSConnection(
@@ -371,7 +378,7 @@ def _get_once(url, timeout):
     if parts.query:
         target += "?" + quote(parts.query, safe=QUERY_SAFE)
     try:
-        sent = dict(REQUEST_HEADERS, **{"User-Agent": user_agent_for(url)})
+        sent = dict(REQUEST_HEADERS, **{"User-Agent": user_agent_for(url, named)})
         connection.request("GET", target, headers=sent)
         response = connection.getresponse()
         headers = {name.lower(): value for name, value in response.getheaders()}
@@ -400,7 +407,7 @@ def last_modified_of(headers):
         return None
 
 
-def fetch(url, timeout, clock):
+def fetch(url, timeout, clock, named=False):
     """Fetch one address and return the facts about it (a dict of FIELDS)."""
     result = dict.fromkeys(FIELDS)
     result.update(url=url, final_url=url, truncated=False)
@@ -410,7 +417,7 @@ def fetch(url, timeout, clock):
     while True:
         result["final_url"] = current
         try:
-            status, headers, body, truncated = _get(current, timeout)
+            status, headers, body, truncated = _get(current, timeout, named)
         except Unanswered as problem:
             result.update(verdict="unreachable", detail=str(problem))
             return result, b""
