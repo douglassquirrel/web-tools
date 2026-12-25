@@ -101,10 +101,10 @@ it was asked not to; a 200 with nothing in it.
 **This machine and private networks.** Neither a name on the web that leads to one nor a redirect from the
 web gets anything sent there: the address really reached is looked at first (`could not tell`). This
 machine's own public address counts too, and in IPv6 its neighbours'. An address that is plainly local as
-you give it is fetched, and may redirect within the network: a number (`http://192.168.1.7/`), a name of
-plain letters, digits and hyphens
-without a dot (`localhost`, not `3nas` or `my_nas`), or one that ends in `.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa`
-or `.test`. For a server of your own with a full name, give its number.
+you give it is fetched, and may redirect within the network: a number (`http://192.168.1.7/`); a name
+without a dot, of plain letters, digits and hyphens (`localhost`, but not `3nas` or `my_nas`); or one that
+ends in `.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa` or `.test`. For a server of your own with
+a full name, give its number.
 
 **Redirects** to anything but http or https, or to a malformed address, are not followed.
 
