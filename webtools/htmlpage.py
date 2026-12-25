@@ -97,10 +97,6 @@ CONTAINERS = ("article", "main", "role-main")
 # Python knows these, but no page is written in them: browsers do not know them.
 NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
 FEW = 100  # pieces of markup never closed, at the end of a page
-TITLE_TAG = re.compile(r"<(/?)title(?:\s[^<>]*)?/?>", re.IGNORECASE)
-TITLE_ENDS_BEFORE = re.compile(
-    rf"<(?:/head|/svg|{'|'.join(sorted(BOUNDARIES))})(?=[\s/>])", re.IGNORECASE
-)
 HALF_A_PAIR = re.compile("[\ud800-\udfff]")
 # Later Pythons refuse to read a number this long; none stands for a character.
 HUGE_CHARACTER_NUMBER = re.compile(r"&#[0-9]{500,};?")
@@ -239,6 +235,7 @@ class _Reader(HTMLParser):
         self.link = None
         self.title_parts = None
         self.title_done = False
+        self.title_alone = False  # whether only the words of an open title came since its tag
         self.h1_parts = None
         self.h1_done = False
 
@@ -337,7 +334,12 @@ class _Reader(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = {k.lower(): (v or "") for k, v in attrs}
+        self.title_alone = False
         self._read_head(tag, attrs)
+        if tag == "title" and self.title_parts == []:
+            text_before = "".join(text for text, _ in self.parts).strip()
+            inside = {element.tag for element in self.open} - {"html", "body"}
+            self.title_alone = not text_before and not inside
         if tag in BOUNDARIES:
             self._close_implied(tag)
             self._flush()
@@ -352,15 +354,13 @@ class _Reader(HTMLParser):
         if tag == "h1" and not self.h1_done and not self.skipping:
             self.h1_parts = []
 
-    def _end_title(self):
-        if self.title_parts is not None:
+    def handle_endtag(self, tag):
+        if tag == "title" and self.title_parts is not None:
+            if self.title_alone:
+                self.parts = []  # nothing but the title came since: it is not text as well
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
-
-    def handle_endtag(self, tag):
-        if tag == "title":
-            self._end_title()
         if tag == "h1" and self.h1_parts is not None:
             self.page.first_h1 = tidy("".join(self.h1_parts))
             self.h1_parts = None
@@ -374,10 +374,15 @@ class _Reader(HTMLParser):
             self._flush()
         self._pop_to(tag)
 
+    def _other_markup(self, _):
+        """A title with any in it may be one whose end tag was taken for part of the markup."""
+        self.title_alone = False
+
+    handle_comment = handle_decl = handle_pi = unknown_decl = _other_markup
+
     def handle_data(self, data):
         if self.title_parts is not None:
             self.title_parts.append(data)
-            return
         if self.skipping:
             return
         if self.h1_parts is not None:
@@ -421,7 +426,6 @@ class _Reader(HTMLParser):
 
     def close(self):
         super().close()
-        self._end_title()
         self._flush()
 
 
@@ -437,38 +441,12 @@ def _never_closed_as_text(text, opening, closing):
     return text[:end] + text[end:].replace(opening, opening.replace("<", "&lt;"))
 
 
-def _with_titles_closed(text):
-    """The text, with an end for each <title> that has none before the next, so it takes no page.
-
-    It ends where the next block opens, or at the end of its <head> or <svg>; with neither, its tag
-    is left out, and its words are text. Later Pythons read all that follows an open <title> as
-    title, so this cannot be left to the reader.
-    """
-    tags = list(TITLE_TAG.finditer(text))
-    pieces, done = [], 0
-    for tag, following in zip(tags, [*tags[1:], None]):
-        is_end = tag.group(1)
-        closed = following is not None and following.group(1)
-        if is_end or closed:
-            continue
-        limit = following.start() if following else len(text)
-        block = TITLE_ENDS_BEFORE.search(text, tag.end(), limit)
-        if block:
-            pieces += [text[done : block.start()], "</title>"]
-            done = block.start()
-        else:
-            pieces.append(text[done : tag.start()])
-            done = tag.end()
-    return "".join(pieces) + text[done:]
-
-
 def read_page(body, content_type=""):
     """Read an HTML body (bytes) into a Page."""
     text = HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type))
     text = _never_closed_as_text(text, "<![CDATA[", "]]>")
     text = _never_closed_as_text(text, "<!--", "-->")
     text = _never_closed_as_text(text, "<", ">")
-    text = _with_titles_closed(text)
     reader = _Reader()
     reader.feed(text)
     reader.close()

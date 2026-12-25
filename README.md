@@ -298,7 +298,7 @@ code of its own. No command should ever print a Python traceback; one that does 
 
 Any command ends quietly with exit 141 when its output is closed early (`page-text page.html | head -1`).
 Where the terminal cannot show a character, plain output has `?` in its place, and `--json` escapes it,
-so that nothing is lost. Output that cannot be written at all (a full disk, say) is exit 74.
+so that nothing is lost. A fault in reading or writing that no other code covers (a full disk, say) is exit 74.
 
 ### fetch-page
 
@@ -351,7 +351,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (577 tests, about 5 seconds) needs no network: every fetch is from a test server on
+The suite (586 tests, about 5 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -439,8 +439,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: output closed early, or to a terminal that cannot show it, no longer gives a
   Python traceback (exit 141, and `?` or an escape). Ctrl-C while a file is being written takes effect
   once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
-  longer given as text as well, and one never closed ends where the next block opens. Output that cannot
-  be written is exit 74. Large pages of tags or comments never closed are read in seconds, not minutes.
+  longer given as text as well. A fault in reading or writing that no other code covers is exit 74. Large
+  pages of tags or comments never closed are read in seconds, not minutes.
 
 ## Contributing
 

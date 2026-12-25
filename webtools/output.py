@@ -27,11 +27,12 @@ def run(main):
     except BrokenPipeError:
         _write_nowhere(sys.stdout, sys.stderr)
         return EXIT_CLOSED
-    except OSError as problem:  # the commands answer for every other file themselves
+    except OSError as problem:  # a full disk, say, or a folder gone: what no command foresaw
         _write_nowhere(sys.stdout)
         name = os.path.basename(sys.argv[0])
+        where = f" ({problem.filename})" if problem.filename else ""
         why = problem.strerror or problem
-        print(f"{name}: the output could not be written: {why}.", file=sys.stderr)
+        print(f"{name}: could not read or write{where}: {why}.", file=sys.stderr)
         return EXIT_NOT_WRITTEN
 
 

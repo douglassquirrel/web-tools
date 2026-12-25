@@ -5,8 +5,6 @@ import pytest
 from webtools import htmlpage
 from webtools.htmlpage import decode, read_page
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def words(page):
     return " ".join(block.text for block in page.blocks)
@@ -143,13 +141,13 @@ def test_a_title_outside_a_head_is_not_given_as_text_too(body):
         "<title>How the <p> tag works</title>",
         "<title>Never closed<p>before</p><svg><title>icon</title></svg>",
         "<title>Never closed<i>x</i> before <svg><title>icon</title></svg>",
-        pytest.param("<title>a<b</title>", marks=waiting),
-        pytest.param("<title>News <Example</title>", marks=waiting),
-        pytest.param("<title>What is <?php</title>", marks=waiting),
-        pytest.param("<title>Foo <!DOCTYPE</title>", marks=waiting),
-        pytest.param("<title>Using <!-- in HTML</title>", marks=waiting),
+        "<title>a<b</title>",
+        "<title>News <Example</title>",
+        "<title>What is <?php</title>",
+        "<title>Foo <!DOCTYPE</title>",
+        "<title>Using <!-- in HTML</title>",
         "<title>Using the <title> tag</title>",
-        pytest.param("<head><title>Proof that a<b</title></head>", marks=waiting),
+        "<head><title>Proof that a<b</title></head>",
         "<head><title>The <title> tag</title></head>",
         "<head><title>The <form> element</title></head>",
         "<p>before<title>A title</title>",
@@ -160,7 +158,6 @@ def test_no_title_however_odd_takes_the_text_after_it(start):
     assert "one" in words(page) and "two" in words(page)
 
 
-@waiting
 @pytest.mark.parametrize("tag", ["book", "h1", "p", "a"])
 def test_a_title_inside_something_else_is_still_text(tag):
     body = f"<html><p>See</p><{tag}><title>War and Peace</title></{tag}><p>one</p></html>".encode()

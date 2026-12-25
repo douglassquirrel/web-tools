@@ -89,7 +89,7 @@ def test_output_that_cannot_be_written_is_said_plainly(monkeypatch, tmp_path):
         patch.setattr(sys, "argv", ["/somewhere/page-text"])
         code = output.run(full)
     assert code == 74
-    message = "page-text: the output could not be written: No space left on device.\n"
+    message = "page-text: could not read or write: No space left on device.\n"
     assert (tmp_path / "err").read_text() == message
 
 
