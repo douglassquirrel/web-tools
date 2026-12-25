@@ -62,6 +62,7 @@ def _parser():
         description="Give the readable text of a saved web page (an HTML file).",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("file", metavar="FILE", help="an HTML file")
     parser.add_argument("--json", action="store_true", help="print one JSON object")

@@ -94,7 +94,6 @@ def test_an_address_without_a_name_is_a_usage_error(save, site, folders):
     assert code == 2 and "--name" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "arguments",
     [["--nam", "story"], ["--name", "story", "--time", "5"], ["--name", "story", "--dry"]],

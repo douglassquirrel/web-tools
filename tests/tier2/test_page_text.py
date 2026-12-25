@@ -320,7 +320,6 @@ def test_json_gives_each_blocks_bold_runs_and_plain_output_is_unchanged(run, tmp
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("shortened", [["--js"], ["--who"], ["--ur", "https://example.test/"]])
 def test_a_shortened_flag_is_refused(run, tmp_path, shortened):
     saved = tmp_path / "story.html"

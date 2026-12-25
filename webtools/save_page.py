@@ -72,6 +72,7 @@ def _parser():
         ),
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("url", metavar="URL", nargs="?", help="one http or https address")
     parser.add_argument("--name", metavar="NAME", help="the name to keep it under (NAME.html)")
