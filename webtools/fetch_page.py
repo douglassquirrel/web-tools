@@ -64,6 +64,7 @@ PROXIES = ipaddress.ip_network(
 SMALL_PAGE = 50 * 1024
 NAME_WITHOUT_DOT = re.compile(r"[a-z][a-z0-9-]*")  # not 2130706433, which is a number written oddly
 LOCAL_ENDINGS = (".localhost", ".local", ".lan", ".internal", ".home.arpa", ".test")
+NUMBER_WITH_CARD = re.compile(r"[0-9a-f:]+%[a-z0-9]+")  # fe80::1%en0: by which network card
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
 
@@ -206,6 +207,8 @@ def may_be_local(address):
     Any other name may come from a page, and whoever has it can make it lead to this machine.
     """
     host = urlsplit(address).hostname.rstrip(".")
+    if "%" in host and not NUMBER_WITH_CARD.fullmatch(host):
+        return False
     try:
         _ip(host)
     except ValueError:

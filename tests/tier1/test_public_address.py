@@ -116,7 +116,6 @@ def test_any_other_name_may_not_be_local(address):
     assert fetch_page.may_be_local(address) is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "address",
     [
