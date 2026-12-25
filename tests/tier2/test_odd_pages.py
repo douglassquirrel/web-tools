@@ -142,3 +142,36 @@ def test_a_port_that_is_given_is_kept(fetch, monkeypatch):
     monkeypatch.setattr(fetch_page.http.client, "HTTPConnection", Connection)
     fetch("http://[2001:db8::80]:0/")
     assert Connection.asked == ("2001:db8::80", 0)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_list_line_that_is_not_utf_8_is_a_bad_line_and_is_not_fetched(
+    save, site, folders, tmp_path
+):
+    sources, text = folders
+    site.routes["/good"] = page(text=LONG)
+    address, good = site.url("/caf").encode(), site.url("/good").encode()
+    listing = tmp_path / "list.txt"
+    listing.write_bytes(
+        b"# caf\xe9\n" + address + b"\xe9 one\n" + good + b" n\xe9\n" + good + b" good\n"
+    )
+    code, out, _ = save("--from", listing, "--into", sources, "--text-into", text)
+    assert code == 1
+    assert "line 2: not saved: " in out and "line 3: not saved: " in out
+    assert out.splitlines()[-1] == "saved 1 of 3; not saved 2: bad line 2"
+    assert [request["path"] for request in site.requests] == ["/good"]
+    out.encode("utf-8")  # as printing it does
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_name_or_a_file_that_is_not_utf_8_is_a_usage_error(save, fetch, site, folders):
+    sources, text = folders
+    code, out, err = save(
+        site.url("/"), "--name", "n\udcff", "--into", sources, "--text-into", text
+    )
+    assert (code, out) == (2, "")
+    assert "cannot be read as text" in err
+    code, out, err = fetch(site.url("/"), "--save", str(sources / "n\udcff"))
+    assert (code, out) == (2, "")
+    assert "cannot be read as text" in err
+    assert site.requests == []

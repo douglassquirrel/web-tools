@@ -50,3 +50,32 @@ def test_half_of_a_character_pair_becomes_the_mark_for_an_unreadable_one():
 def test_a_character_number_of_thousands_of_digits_is_the_mark_for_an_unreadable_one():
     body = b"<p>a&#" + b"9" * 5000 + b";b</p>"
     assert words(read_page(body)) == "a\ufffdb"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_endif_outside_a_comment_loses_none_of_the_text_after_it():
+    body = (
+        b"<html><head><title>T</title></head><body><!--[if !IE]><!--><p>one</p><![endif]-->"
+        b"<p>two</p><p>three</p><!--[if IE]><p>ie</p><![endif]--><p>four</p></body></html>"
+    )
+    assert words(read_page(body)) == "one two three four"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_endif_in_the_head_loses_neither_the_title_nor_the_text():
+    body = (
+        b'<html><head><!--[if !IE]><!--><link rel="stylesheet" href="a.css"><![endif]-->'
+        b"<title>Real title</title></head><body><h1>Head</h1><p>story</p>"
+        b"<!--[if IE]>x<![endif]--><p>end</p></body></html>"
+    )
+    page = read_page(body)
+    assert (page.title, words(page)) == ("Real title", "Head story end")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_last_endif_is_not_given_as_text():
+    assert words(read_page(b"<html><p>one</p><![endif]--><p>two</p></html>")) == "one two"
+
+
+def test_a_cdata_section_is_read_as_before():
+    assert words(read_page(b"<html><p>one<![CDATA[ a > b ]]></p><p>two</p></html>")) == "one two"

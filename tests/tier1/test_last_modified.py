@@ -77,3 +77,21 @@ def test_a_zone_written_as_0000_is_utc():
 )
 def test_year_1_however_it_is_spelled_gives_none(header):
     assert fetch_page.last_modified_of({"last-modified": header}) is None
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Sun, 06 Nov 94 08:49:37 GMT", "1994-11-06T08:49:37Z"),
+        ("Fri, 25 Dec 26 14:05:09 GMT", "2026-12-25T14:05:09Z"),
+        ("Mon, 01 Jan 0001 00:00:00 -01 GMT", None),
+    ],
+)
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_year_of_two_digits_is_told_from_the_year_1(header, expected):
+    assert fetch_page.last_modified_of({"last-modified": header}) == expected
+
+
+def test_year_1_after_the_time_gives_none():
+    header = "Mon Jan 01 00:00:00 0001 GMT"
+    assert fetch_page.last_modified_of({"last-modified": header}) is None
