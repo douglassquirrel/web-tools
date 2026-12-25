@@ -48,3 +48,21 @@ def test_a_header_that_cannot_be_read_gives_none(header):
 )
 def test_a_time_with_no_zone_gives_none_and_is_not_guessed(header):
     assert fetch_page.last_modified_of({"last-modified": header}) is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Fri, 25 Dec 2026 1.2.3.4 GMT",
+        "Mon, 01 Jan 0001 00:00:00 GMT",
+        "Monday, 01-Jan-0001 00:00:00 GMT",
+    ],
+)
+def test_a_malformed_time_and_the_year_1_that_means_no_date_give_none(header):
+    assert fetch_page.last_modified_of({"last-modified": header}) is None
+
+
+def test_a_zone_written_as_0000_is_utc():
+    header = "Fri, 25 Dec 2026 14:05:09 +0000"
+    assert fetch_page.last_modified_of({"last-modified": header}) == "2026-12-25T14:05:09Z"
