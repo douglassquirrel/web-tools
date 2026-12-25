@@ -2,25 +2,15 @@
 
 import argparse
 import os
-import re
 import sys
 
-from webtools.htmlpage import choose, decode, is_text, read_page
+from webtools.htmlpage import choose, is_text, read_page, what_it_seems
 from webtools.output import print_json
 
 EXIT_USAGE = 2
 EXIT_UNREADABLE = 3
 EXIT_NOT_HTML = 4
 EXIT_STOPPED = 130
-
-SIGNATURES = (
-    (b"%PDF", "a PDF"),
-    (b"\x89PNG", "an image"),
-    (b"\xff\xd8\xff", "an image"),
-    (b"GIF8", "an image"),
-    (b"PK\x03\x04", "a zip file (an epub, or a Word file, perhaps)"),
-)
-A_TAG = re.compile(r"<[a-zA-Z!/]")
 
 HELP_EPILOG = """\
 output:
@@ -85,20 +75,6 @@ def _read(path):
         raise Refusal(f"{path} is not there: check the name.", EXIT_UNREADABLE) from None
     except OSError as problem:
         raise Refusal(f"{path} cannot be read: {problem.strerror}.", EXIT_UNREADABLE) from None
-
-
-def what_it_seems(body):
-    """None for HTML; otherwise what the file seems to be, in words."""
-    if not body.strip():
-        return "empty"
-    for signature, words in SIGNATURES:
-        if body.startswith(signature):
-            return words
-    if b"\x00" in body[:1024]:
-        return "binary data"
-    if not A_TAG.search(decode(body[:4096])):
-        return "plain text"
-    return None
 
 
 def _shown(block):

@@ -34,6 +34,7 @@ def test_any_other_host_receives_the_browser_like_agent(fetch, site):
 class Recorded:
     """A fake connection: a redirect from the first host to news.example.test, then a page."""
 
+    public = True
     sent: ClassVar[list] = []
 
     def __init__(self, host, port=None, timeout=None, context=None):
@@ -50,6 +51,8 @@ class Recorded:
 
 
 class FakeResponse:
+    length, chunked = 0, False
+
     def __init__(self, host):
         self.redirecting = host == "en.wikipedia.org"
         self.status = 302 if self.redirecting else 200
@@ -67,7 +70,7 @@ class FakeResponse:
 
 def test_the_agent_is_chosen_again_for_each_redirect(fetch, monkeypatch):
     Recorded.sent = []
-    monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", Recorded)
+    monkeypatch.setattr(fetch_page, "SecureConnection", Recorded)
     code, _out, _err = fetch("https://en.wikipedia.org/wiki/Harbour")
     assert code == 0
     assert Recorded.sent == [

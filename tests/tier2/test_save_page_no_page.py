@@ -16,7 +16,6 @@ def kept(folders):
     return sorted(p.name for p in folders[0].rglob("*") if p.is_file())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "body, seems",
     [
@@ -39,7 +38,6 @@ def test_an_answer_called_html_that_is_none_is_not_saved(save, site, folders, bo
     assert kept(folders) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_that_ended_early_is_not_saved(save, site, folders):
     site.routes["/p"] = Answer(200, b"<article><p>" + WORDS, promised=80_000)
     code, out, err = run_one(save, site.url("/p"), folders)
@@ -63,7 +61,6 @@ def test_a_page_that_begins_with_many_empty_lines_is_saved(save, site, folders):
     assert (code, err) == (0, "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_whose_end_is_not_known_is_saved_and_its_line_says_so(save, folders):
     stop, address = raw_server(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<article><p>"
@@ -81,7 +78,6 @@ def test_a_page_whose_end_is_not_known_is_saved_and_its_line_says_so(save, folde
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pdf_whose_end_is_not_known_is_saved_and_its_line_says_so(save, folders):
     stop, address = raw_server(b"HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4")
     try:

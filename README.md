@@ -86,13 +86,26 @@ beginning `%PDF`). A longer body is cut short, reported as `truncated`, and neve
 
 | Verdict | When |
 |---|---|
-| `ok` | The page came back (2xx), and it is not a refusal. |
+| `ok` | The page came back whole (200, or 203), as far as can be known, and it is not a refusal. What there is to doubt is said in `detail`. |
 | `not changed` | 304, when `--if-none-match` or `--if-modified-since` was given. |
 | `broken` | 404 or 410. |
 | `refused` | 401 or 403, or a refusal told by one of the tests below; `refused_by` names the test. |
 | `later` | 429, or 503 with no sign of a bot check: the site may answer if asked later. A `Retry-After` it sends is given in `detail` ("the site asks to wait 120 seconds"). |
 | `unreachable` | No answer: a name that does not resolve, a refused connection, a timeout. |
-| `could not tell` | Anything else, more than 5 redirects, or a redirect to an address that cannot be used; `detail` says what. |
+| `could not tell` | Anything else: another status (a 202 or 206 too), a page that is not whole or not as it was asked for (below), more than 5 redirects, or a redirect that is not followed; `detail` says what. |
+
+**Not the whole page.** These are `could not tell`, and nothing is saved: an answer that ends before the
+length the site gave ("the connection ended after 30000 of 80000 bytes"); one the site sent packed
+(gzip, say), though it was asked not to; a 200 with nothing in it.
+
+**Redirects.** A page out on the web cannot send the fetch to this machine or a private network: the
+address really reached is looked at first, and nothing is sent there (`could not tell`). An address of
+this machine or a private network that you give yourself is fetched, and may redirect within it. A
+redirect to anything but http or https, or to a malformed address, is not followed either.
+
+**A doubt about an `ok` page,** in `detail`: a redirect led from https to http, where anybody on the way
+can change the page; or the site did not say how long the page is, so a connection that broke cannot
+be told from the page's end.
 
 A refusal can arrive as a 200. These tests catch the common ones, in this order:
 
@@ -101,12 +114,12 @@ A refusal can arrive as a 200. These tests catch the common ones, in this order:
 | `status` | 401 or 403. |
 | `title` | The title contains "just a moment", "access denied", "attention required", "are you a robot", "verify you are human", "verify you are a human", "security check", "verification required", "complete this challenge", "checking your browser" or "one more step" (any case). |
 | `sign-in address` | The final address's path has a part `login`, `signin`, `sign-in` or `sign_in`, or its host begins `accounts.`, `login.`, `signin.`, `auth.` or `sso.`. |
-| `challenge header` | The answer has the header `cf-mitigated: challenge`. |
+| `challenge header` | The answer has the header `cf-mitigated: challenge` (Cloudflare), or `x-amzn-waf-action` with `challenge` or `captcha` (Amazon). |
 | `challenge markup` | An HTML page under 50 KB contains `challenge-platform`, `cf-chl-`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, `friendlycaptcha` or `frc-captcha`. A `challenge-platform` whose path leads to `scripts/jsd/` (directly, or after `h/` and one more part) is not counted: Cloudflare puts that script on pages it lets through. |
 | `password form` | An HTML page under 50 KB has a password field and no `<article>`. |
 | `captcha` | An HTML page under 50 KB with no `<article>` mentions "captcha" anywhere in its markup: a captcha service not named above. |
 
-Of a page cut short, the last two tests are not tried, since an `<article>` may lie past the cut, and
+Of a page cut short, by the limit or by a broken connection, the last two tests are not tried, since an `<article>` may lie past the cut, and
 `challenge markup` is tried only if the site gave a size under 50 KB: read `truncated` with the verdict.
 
 **The report**, in plain `name: value` lines (a missing value left empty, `yes`/`no` for true and
@@ -124,7 +137,7 @@ false), or with `--json` as one object with the same names (a missing value `nul
 | `last_modified` | When the page, or picture, was last changed, in UTC, by the last answer's `Last-Modified` header. Missing where the server sends none, or one that cannot be read or has no time zone. It is only the server's word, and it changes no verdict. |
 | `etag` | The site's own mark for this version of the page (its `ETag` header), as given, quotes included. |
 | `saved` | The file written, if any. |
-| `detail` | What went wrong, in words, where something did. |
+| `detail` | What went wrong, in words, where something did; for an `ok` page, what there is to doubt. |
 
 Against an invented page served on this machine:
 
@@ -232,12 +245,14 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 |---|---|
 | An `ok` HTML page | `DIR/NAME.html`, exactly as fetched, and `TEXTDIR/NAME.html.txt`: a header (`url`, `final_url`, `fetched_at`, `title`, `status`, `scope`, `author`, `words`), a blank line, then the text as `page-text` gives it |
 | An `ok` PDF | `DIR/NAME.pdf`, and no text file (it says so): make its text with a PDF tool |
-| An `ok` answer that is neither (an image, plain text) | Nothing |
+| An `ok` answer that is neither (an image, plain text), also where the site calls it a web page | Nothing |
 | Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
 
 - **It never writes over a file.** Any `NAME.*` in either folder blocks `NAME` (`notes.pdf` blocks
   a new `notes.html`). `NAME` is a plain file name: no `/`, not starting with `.`.
 - **Nothing is left half-done.** If the text file cannot be written, the `.html` is removed again.
+- **A doubt is said.** What `fetch-page` gives in `detail` for an `ok` page (a redirect from https to http, a
+  page whose end is not known) is added to the line that says what was saved.
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
@@ -323,7 +338,7 @@ so that nothing is lost. A fault in reading or writing that no other code covers
 | 0 | The text was given | |
 | 2 | Usage error | Correct the command. |
 | 3 | The file is not there, is a folder, or cannot be read | Check the name and its permissions. |
-| 4 | The file is not HTML: it says what it seems to be (a PDF, an image, a zip file, binary data, plain text, empty) | Give it an HTML file. |
+| 4 | The file is not HTML: it says what it seems to be (a PDF, an image, a zip file, packed with gzip, binary data, plain text, empty) | Give it an HTML file. |
 | 130 | Stopped with Ctrl-C | |
 
 ### save-page
@@ -441,6 +456,15 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   once it is whole, and for `save-page` once the text is written too. A title outside a `<head>` tag is no
   longer given as text as well. A fault in reading or writing that no other code covers is exit 74. Large
   pages of tags or comments never closed are read in seconds, not minutes.
+- 25 December 2026: only a whole page is `ok`. An answer that ends before the length the site gave, that comes
+  packed, or that has nothing in it, and a success other than 200 and 203 (a 202, say), was `ok`, exit 0,
+  and saved; it is now `could not tell`, exit 6, and is not. A page saved before may be cut short: compare
+  its end with the site's. `save-page` no longer keeps an image, or anything else that is no page, which
+  the site calls one. A doubt about an `ok` page is now in `detail`, which used to be empty for one, and
+  on `save-page`'s line.
+- 25 December 2026: safety: a page out on the web can no longer redirect `fetch-page` or `save-page` to a
+  service on your own machine or a private network. An address there that you give yourself works as before.
+- 25 December 2026: `page-text` reads a UTF-16 page with a byte-order mark, which it took for binary data.
 
 ## Contributing
 

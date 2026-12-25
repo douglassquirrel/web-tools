@@ -258,7 +258,6 @@ def test_a_password_form_beside_the_passive_script_is_still_refused():
     assert verdict(200, body=body) == ("refused", "password form")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status", [201, 202, 204, 205, 206])
 def test_a_success_other_than_200_and_203_is_not_known_to_be_the_page(status):
     assert verdict(status) == ("could not tell", None)

@@ -10,6 +10,15 @@ from html.parser import HTMLParser
 META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 TYPE_CHARSET = re.compile(r"charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 HTML_START = (b"<!doctype html", b"<html", b"<head", b"<body")
+SIGNATURES = (
+    (b"%PDF", "a PDF"),
+    (b"\x89PNG", "an image"),
+    (b"\xff\xd8\xff", "an image"),
+    (b"GIF8", "an image"),
+    (b"PK\x03\x04", "a zip file (an epub, or a Word file, perhaps)"),
+    (b"\x1f\x8b", "packed (gzip)"),
+)
+A_TAG = re.compile(r"<[a-zA-Z!/]")
 # As browsers do: a page labelled Latin-1 or ASCII is read as Windows-1252.
 BROWSER_NAMES = {"latin_1": "cp1252", "iso8859-1": "cp1252", "ascii": "cp1252"}
 
@@ -111,6 +120,21 @@ def kind_of(content_type, first_bytes):
     if "html" in content_type or start.startswith(HTML_START):
         return "html"
     return "other"
+
+
+def what_it_seems(body, content_type=""):
+    """None for HTML; otherwise what the body seems to be, in words."""
+    for signature, words in SIGNATURES:
+        if body.startswith(signature):
+            return words
+    text = decode(body, content_type).lstrip()
+    if not text:
+        return "empty"
+    if "\0" in text[:1024]:
+        return "binary data"
+    if not A_TAG.search(text[:4096]):
+        return "plain text"
+    return None
 
 
 def _codec(label):

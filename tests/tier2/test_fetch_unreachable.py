@@ -75,7 +75,7 @@ class FakeHTTPS:
 
 def test_https_checks_the_certificate_and_a_failure_is_could_not_tell(fetch, monkeypatch):
     FakeHTTPS.made = []
-    monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", FakeHTTPS)
+    monkeypatch.setattr(fetch_page, "SecureConnection", FakeHTTPS)
     code, result, _err = result_of(fetch, "https://secure.example.test/p", "--timeout", "7")
     made = FakeHTTPS.made[0]
     assert (made["host"], made["port"], made["timeout"]) == ("secure.example.test", 443, 7.0)
@@ -99,7 +99,7 @@ def test_other_connection_failures_are_unreachable_in_plain_words(
         def request(self, *args, **kwargs):
             raise problem
 
-    monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", Failing)
+    monkeypatch.setattr(fetch_page, "SecureConnection", Failing)
     code, result, err = result_of(fetch, "https://secure.example.test/p")
     assert (code, result["verdict"]) == (5, "unreachable")
     assert words in result["detail"]

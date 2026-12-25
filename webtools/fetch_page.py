@@ -3,12 +3,14 @@
 import argparse
 import datetime
 import http.client
+import ipaddress
 import os
 import re
 import socket
 import ssl
 import sys
 from email.utils import format_datetime, parsedate_to_datetime
+from typing import NamedTuple
 from urllib.parse import quote, urljoin, urlsplit
 
 from webtools.htmlpage import is_text, kind_of, read_page
@@ -47,6 +49,11 @@ CHALLENGE_MARKERS = (
     b"friendlycaptcha",
     b"frc-captcha",
 )
+CHALLENGE_HEADERS = (
+    ("cf-mitigated", ("challenge",)),  # Cloudflare
+    ("x-amzn-waf-action", ("challenge", "captcha")),  # Amazon
+)
+PACKINGS = {"gzip", "x-gzip", "deflate", "compress", "x-compress", "br", "zstd", "dcb", "dcz"}
 SMALL_PAGE = 50 * 1024
 PASSWORD_FIELD = re.compile(rb"<input[^>]*type\s*=\s*[\"']?password", re.IGNORECASE)
 ARTICLE_TAG = re.compile(rb"<article[\s>]", re.IGNORECASE)
@@ -75,7 +82,7 @@ def refusal_test(headers, final_url, kind, body, title, truncated=False):
         return "title"
     if is_sign_in_address(final_url):
         return "sign-in address"
-    if headers.get("cf-mitigated", "").strip().lower() == "challenge":
+    if any(headers.get(name, "").strip().lower() in said for name, said in CHALLENGE_HEADERS):
         return "challenge header"
     if kind == "html" and _is_small(headers, body, truncated):
         lowered_body = body.lower()
@@ -111,9 +118,52 @@ def classify(status, headers, final_url, kind, body, title, conditional=False, t
         return ("later", None)
     if status == 304 and conditional:
         return ("not changed", None)
-    if 200 <= status < 300:
+    if status in (200, 203):  # 203 is a 200 passed on by a go-between; no other is a whole page
         return ("ok", None)
     return ("could not tell", None)
+
+
+class Answer(NamedTuple):
+    """One answer from a site, its redirect not followed."""
+
+    status: int
+    headers: dict  # names in lower case
+    body: bytes  # as much of it as was read
+    truncated: bool = False  # cut short by the cap
+    missing: int = 0  # bytes the site promised that never came
+    open_ended: bool = False  # the site did not say how long it is
+    public: bool = True  # whether it came from out on the web
+
+
+def _packing(headers):
+    """How the site packed the answer, as it says it, or None."""
+    # Browsers pass over a name that is no packing, and so does this: some sites send "utf-8" here.
+    said = headers.get("content-encoding", "").strip()
+    names = {name.strip().lower() for name in said.split(",")}
+    return said if names & PACKINGS else None
+
+
+def why_not_the_page(answer):
+    """Why an answer that seems ok is not the whole page, as it is; or None."""
+    packing = _packing(answer.headers)
+    if packing:
+        return f"the site sent it packed ({packing}), which it was asked not to"
+    if answer.missing:
+        came = len(answer.body)
+        return f"the connection ended after {came} of {came + answer.missing} bytes"
+    if not answer.body:
+        return f"the site answered HTTP {answer.status} with nothing in it"
+    return None
+
+
+def is_public(address):
+    """Whether an IP address is out on the web, not on this machine or a private network."""
+    ip = ipaddress.ip_address(address.partition("%")[0])
+    if ip.version == 6:
+        if ip.ipv4_mapped:
+            return ip.ipv4_mapped.is_global
+        return ip.is_global and not ip.is_site_local
+    return ip.is_global
 
 
 class UsageError(Exception):
@@ -122,6 +172,10 @@ class UsageError(Exception):
 
 def _is_web(address):
     return address.partition(":")[0].lower() in ("http", "https")
+
+
+def _is_secure(address):
+    return address.partition(":")[0].lower() == "https"
 
 
 def _malformed(address):
@@ -166,13 +220,15 @@ def check_address(address):
 
 HELP_EPILOG = """\
 verdicts:
-  ok              the page came back (2xx, and not a refusal)
+  ok              the page came back whole (200 or 203), as far as can be known, and is not a
+                  refusal; detail says what there is to doubt
   not changed     304, to --if-none-match or --if-modified-since: the page is as it was
   broken          404 or 410: the page is not there
   refused         401 or 403, or a bot check or sign-in page (refused_by names the test)
   later           429, or 503 with no sign of a bot check: the site may answer later
   unreachable     no answer: a name that does not resolve, a refused connection, a timeout
-  could not tell  anything else, or too many redirects (the status says more)
+  could not tell  anything else: a page that broke off or was sent packed, too many redirects, or
+                  one that is not followed (detail or the status says more)
 
 exit codes:
   0  ok (and saved, if --save was given)
@@ -185,6 +241,9 @@ exit codes:
   8  ok, but the body was over the cap, so nothing was saved
   9  ok, but saving failed
   10 not changed
+
+A page out on the web cannot redirect it to this machine or a private network: nothing is sent
+there. An address of either that you give yourself is fetched.
 
 It sends nothing but the request for the page (and its redirects): no cookies, no stored state,
 no archive service, no lookup, no telemetry. It names itself as a browser does, except to
@@ -483,18 +542,50 @@ class Unreadable(Exception):
     """Something came, but not an HTTP answer that can be read: could not tell."""
 
 
+class NotPublic(Exception):
+    """A page out on the web led to this machine or a private network: could not tell."""
+
+
 def _cap_for(kind, max_bytes):
     return max_bytes or (PDF_CAP if kind == "pdf" else PAGE_CAP)
 
 
-def _get(url, timeout, extra, max_bytes):
-    """One GET, no redirects followed: (status, headers, body, truncated).
+def _peer_address(sock):
+    return sock.getpeername()[0]
 
-    Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail.
+
+class Connection(http.client.HTTPConnection):
+    """A connection that looks at the address it has reached before anything is sent there.
+
+    At the address and not the name, since any name can be made to point to this machine.
+    """
+
+    public_only = False
+    public = None  # whether the address reached is public, once connected
+
+    def connect(self):
+        super().connect()
+        address = _peer_address(self.sock)
+        self.public = is_public(address)
+        if self.public_only and not self.public:
+            raise NotPublic(
+                f"which is on this machine or a private network ({address}): nothing was sent there"
+            )
+
+
+class SecureConnection(http.client.HTTPSConnection, Connection):
+    """The same: HTTPSConnection connects by way of Connection, and only then begins TLS."""
+
+
+def _get(url, timeout, extra, max_bytes, public_only=False):
+    """One GET, no redirects followed: an Answer.
+
+    Raises Unanswered or Unreadable, with the reason in plain words, for every way it can fail;
+    with public_only also NotPublic, before anything is sent.
     """
     host = urlsplit(url).hostname
     try:
-        return _get_once(url, timeout, extra, max_bytes)
+        return _get_once(url, timeout, extra, max_bytes, public_only)
     except socket.gaierror:
         raise Unanswered(f"the name {host} does not resolve") from None
     except ConnectionRefusedError:
@@ -525,28 +616,28 @@ def _read_up_to(response, limit):
     return b"".join(pieces)
 
 
-def _get_once(url, timeout, extra, max_bytes):
+def _get_once(url, timeout, extra, max_bytes, public_only):
     parts = urlsplit(url)
     # Given no port, http.client looks for one in the host, and takes the end of an IPv6 one for it.
     port = parts.port
     if parts.scheme.lower() == "https":
-        connection = http.client.HTTPSConnection(
+        connection = SecureConnection(
             parts.hostname,
             443 if port is None else port,
             timeout=timeout,
             context=ssl.create_default_context(),
         )
     else:
-        connection = http.client.HTTPConnection(
-            parts.hostname, 80 if port is None else port, timeout=timeout
-        )
+        connection = Connection(parts.hostname, 80 if port is None else port, timeout=timeout)
     target = quote(parts.path or "/", safe=PATH_SAFE)
     if parts.query:
         target += "?" + quote(parts.query, safe=QUERY_SAFE)
     try:
         sent = {**REQUEST_HEADERS, "User-Agent": user_agent_for(url), **extra}
+        connection.public_only = public_only
         connection.request("GET", target, headers=sent)
         response = connection.getresponse()
+        open_ended = response.length is None and not response.chunked
         headers = {name.lower(): FOLD.sub(" ", value) for name, value in response.getheaders()}
         first = response.read(SNIFF)
         kind = kind_of(headers.get("content-type", ""), first)
@@ -554,7 +645,11 @@ def _get_once(url, timeout, extra, max_bytes):
         rest = _read_up_to(response, cap + 1 - len(first))
         body = first + rest
         truncated = len(body) > cap
-        return response.status, headers, body[:cap], truncated
+        # http.client says nothing of an answer shorter than its Content-Length.
+        missing = 0 if truncated else response.length or 0
+        return Answer(
+            response.status, headers, body[:cap], truncated, missing, open_ended, connection.public
+        )
     finally:
         connection.close()
 
@@ -588,21 +683,27 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
     result["fetched_at"] = _in_utc(clock())
     current = url
     hops = 0
+    on_the_web = False  # once out there, no redirect may lead back to this machine
+    unprotected = None  # the address a redirect left https for
     while True:
-        result["final_url"] = current
+        came_from, result["final_url"] = result["final_url"], current
         try:
-            status, headers, body, truncated = _get(current, timeout, extra or {}, max_bytes)
+            answer = _get(current, timeout, extra or {}, max_bytes, public_only=on_the_web)
         except Unanswered as problem:
             result.update(verdict="unreachable", detail=str(problem))
             return result, b""
         except Unreadable as problem:
             return _cannot_tell(result, str(problem))
-        result["status"] = status
-        if status not in REDIRECTS:
+        except NotPublic as problem:
+            result["final_url"] = came_from
+            return _cannot_tell(result, f"a redirect to {current}, {problem}")
+        on_the_web = on_the_web or answer.public
+        result["status"] = answer.status
+        if answer.status not in REDIRECTS:
             break
-        location = headers.get("location", "").strip()
+        location = answer.headers.get("location", "").strip()
         if not location:
-            return _cannot_tell(result, f"a {status} redirect with no address to go to")
+            return _cannot_tell(result, f"a {answer.status} redirect with no address to go to")
         if hops == MAX_REDIRECTS:
             return _cannot_tell(
                 result, f"more than {MAX_REDIRECTS} redirects; the next was to {location}"
@@ -618,32 +719,59 @@ def fetch(url, timeout, clock, extra=None, max_bytes=None):
         problem = _malformed(following)
         if problem:
             return _cannot_tell(result, f"a redirect to {following}, which {problem}")
+        if _is_secure(current) and not _is_secure(following):
+            unprotected = following
         current = following
         hops += 1
+    conditional = any(name in (extra or {}) for name in CONDITIONS)
+    _judge(result, answer, conditional, unprotected)
+    return result, answer.body
+
+
+def _judge(result, answer, conditional, unprotected):
+    """Put into result the facts about the last answer, and the verdict on it."""
+    headers, body = answer.headers, answer.body
     content_type = headers.get("content-type", "")
     kind = kind_of(content_type, body[:SNIFF])
     title = (read_page(body, content_type).title or None) if kind == "html" else None
-    conditional = any(name in (extra or {}) for name in CONDITIONS)
+    cut_short = answer.truncated or answer.missing > 0
     verdict, refused_by = classify(
-        status, headers, current, kind, body, title, conditional, truncated
+        answer.status, headers, result["final_url"], kind, body, title, conditional, cut_short
     )
+    detail = None
+    wait = headers.get("retry-after", "").strip()
+    if verdict == "later" and wait:
+        unit = f"{wait} seconds" if wait.isdigit() else f"until {wait}"
+        detail = f"the site asks to wait {unit}"
+    if verdict == "ok":
+        detail = why_not_the_page(answer)
+        if detail:
+            verdict = "could not tell"
+        else:
+            detail = "; ".join(_doubts(answer, unprotected)) or None
     result.update(
         verdict=verdict,
         refused_by=refused_by,
-        status=status,
         content_type=content_type or None,
         kind=kind,
         title=title,
         size=len(body),
-        truncated=truncated,
+        truncated=answer.truncated,
         last_modified=last_modified_of(headers),
         etag=headers.get("etag", "").strip() or None,
+        detail=detail,
     )
-    wait = headers.get("retry-after", "").strip()
-    if verdict == "later" and wait:
-        unit = f"{wait} seconds" if wait.isdigit() else f"until {wait}"
-        result["detail"] = f"the site asks to wait {unit}"
-    return result, body
+
+
+def _doubts(answer, unprotected):
+    """What whoever keeps an ok page should know of how it came."""
+    if unprotected:
+        yield (
+            f"a redirect led from https to http ({unprotected}), "
+            "where anybody on the way can change the page"
+        )
+    if answer.open_ended and not answer.truncated:
+        yield "the site did not say how long the page is, so whether all of it came is not known"
 
 
 def _cannot_tell(result, detail):

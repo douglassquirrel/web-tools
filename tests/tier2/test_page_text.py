@@ -329,7 +329,6 @@ def test_a_shortened_flag_is_refused(run, tmp_path, shortened):
     assert f"unrecognized arguments: {shortened[0]}" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_packed_file_is_refused_saying_so(tmp_path, capsys):
     from webtools import page_text
 
@@ -339,7 +338,6 @@ def test_a_packed_file_is_refused_saying_so(tmp_path, capsys):
     assert "seems to be packed (gzip); page-text reads HTML only" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_utf_16_page_that_save_page_would_keep_is_read(tmp_path, capsys):
     from webtools import page_text
 

@@ -8,7 +8,7 @@ import time
 from urllib.parse import urlsplit
 
 from webtools import fetch_page
-from webtools.htmlpage import choose, is_text, read_page
+from webtools.htmlpage import choose, is_text, read_page, what_it_seems
 from webtools.output import held_ctrl_c
 from webtools.page_text import plain_text
 
@@ -191,6 +191,7 @@ def save_one(url, name, into, text_into, timeout, clock):
         cap = fetch_page.PDF_CAP if result["kind"] == "pdf" else fetch_page.PAGE_CAP
         why = f"over the cap of {cap} bytes, so it was cut short. {BROWSER}"
         return _not_saved(name, fetch_page.EXIT_TRUNCATED, why)
+    doubt = f"; {result['detail']}" if result["detail"] else ""
     if result["kind"] == "pdf":
         pdf_path = os.path.join(into, name + ".pdf")
         try:
@@ -200,13 +201,21 @@ def save_one(url, name, into, text_into, timeout, clock):
             return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
         return Outcome(
             0,
-            f"saved {pdf_path} (a PDF: no text file is written for it; make its text with a PDF tool)",
+            f"saved {pdf_path} (a PDF: no text file is written for it; make its text with a PDF tool)"
+            + doubt,
             True,
         )
     if result["kind"] != "html":
         why = (
             "the answer is neither a web page nor a PDF "
             f"(content type {result['content_type'] or 'not given'})."
+        )
+        return _not_saved(name, EXIT_CANNOT_TELL, why)
+    seems = what_it_seems(body, result["content_type"] or "")
+    if seems:
+        why = (
+            f"the site calls it a web page (content type {result['content_type'] or 'not given'}), "
+            f"but it seems to be {seems}."
         )
         return _not_saved(name, EXIT_CANNOT_TELL, why)
     page_path = os.path.join(into, name + ".html")
@@ -218,7 +227,7 @@ def save_one(url, name, into, text_into, timeout, clock):
             _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
-    line = f"saved {page_path} and {text_path} ({scope}, {words} words)"
+    line = f"saved {page_path} and {text_path} ({scope}, {words} words){doubt}"
     if words < SHORT_TEXT and page_words >= SHORT_TEXT and page_words >= 3 * words:
         warning = (
             f"{name} may be misread: the part taken ({scope}) holds {words} words, but the whole "

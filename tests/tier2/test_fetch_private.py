@@ -33,7 +33,6 @@ def facts(fetch, url, *flags):
     return code, json.loads(out), err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_redirect_from_the_web_to_this_machine_is_sent_nothing(fetch, web, site, tmp_path):
     site.routes["/secret"] = page(title="A local service")
     web.routes["/a"] = redirect(site.url("/secret"))
@@ -50,7 +49,6 @@ def test_a_redirect_from_the_web_to_this_machine_is_sent_nothing(fetch, web, sit
     assert not target.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_that_points_to_this_machine_is_found_out(fetch, web, site, network_guard):
     network_guard.expect("::1")  # tried first for localhost, and refused by the guard
     port = site.server.server_address[1]
@@ -60,7 +58,6 @@ def test_a_name_that_points_to_this_machine_is_found_out(fetch, web, site, netwo
     assert site.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_not_even_a_secure_connection_is_begun_with_this_machine(fetch, web):
     listening, address = silent_address()
     with listening:
@@ -73,7 +70,6 @@ def test_not_even_a_secure_connection_is_begun_with_this_machine(fetch, web):
     assert (code, "nothing was sent there" in result["detail"]) == (6, True)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_this_machine_is_not_reached_by_way_of_the_web(fetch, web, site):
     site.routes["/a"] = redirect(web.url("/b"))
     web.routes["/b"] = redirect(site.url("/secret"))
@@ -96,7 +92,6 @@ def test_a_redirect_within_the_web_is_followed(fetch, web):
     assert (code, result["title"], result["detail"]) == (0, "Arrived", None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_save_page_keeps_nothing_from_this_machine(save, web, site, folders):
     sources, text = folders
     site.routes["/secret"] = page(text="words " * 150)

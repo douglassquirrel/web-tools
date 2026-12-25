@@ -132,14 +132,14 @@ class Connection:
 def test_an_address_without_a_port_goes_to_its_own_host_and_the_usual_port(
     fetch, monkeypatch, address, asked
 ):
-    monkeypatch.setattr(fetch_page.http.client, "HTTPConnection", Connection)
-    monkeypatch.setattr(fetch_page.http.client, "HTTPSConnection", Connection)
+    monkeypatch.setattr(fetch_page, "Connection", Connection)
+    monkeypatch.setattr(fetch_page, "SecureConnection", Connection)
     assert fetch(address)[0] == 5
     assert Connection.asked == asked
 
 
 def test_a_port_that_is_given_is_kept(fetch, monkeypatch):
-    monkeypatch.setattr(fetch_page.http.client, "HTTPConnection", Connection)
+    monkeypatch.setattr(fetch_page, "Connection", Connection)
     fetch("http://[2001:db8::80]:0/")
     assert Connection.asked == ("2001:db8::80", 0)
 

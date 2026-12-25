@@ -32,7 +32,6 @@ def raw():
 # An answer shorter than the site said it would be.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_that_ends_before_its_length_is_could_not_tell_and_not_saved(fetch, site, tmp_path):
     site.routes["/p"] = Answer(200, HALF, promised=80_000)
     target = tmp_path / "p.html"
@@ -44,7 +43,6 @@ def test_a_page_that_ends_before_its_length_is_could_not_tell_and_not_saved(fetc
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_that_ends_within_its_first_kilobyte_is_could_not_tell(fetch, site):
     site.routes["/p"] = Answer(200, b"<p>words</p>", promised=500)
     code, result, _ = facts(fetch, site.url("/p"))
@@ -73,14 +71,12 @@ def test_a_redirect_whose_own_page_ended_early_is_still_followed(fetch, site):
     assert (code, result["title"]) == (0, "Arrived")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_that_ended_early_is_not_called_a_password_form(fetch, site):
     site.routes["/p"] = Answer(200, b'<html><body><input type="password">', promised=80_000)
     code, result, _ = facts(fetch, site.url("/p"))
     assert (code, result["verdict"], result["refused_by"]) == (6, "could not tell", None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_sent_without_a_length_is_ok_and_says_its_end_is_not_known(fetch, raw):
     address = raw(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<p>words</p>")
     code, result, err = facts(fetch, address)
@@ -102,7 +98,6 @@ def test_a_page_sent_in_chunks_is_known_to_be_whole(fetch, raw):
 # An answer that is packed.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "packing", ["gzip", "GZIP", "x-gzip", "deflate", "br", "zstd", "identity, gzip"]
 )
@@ -125,7 +120,6 @@ def test_an_answer_that_only_seems_to_name_a_packing_is_ok(fetch, site, packing)
 # An answer that is no page.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status", [201, 202, 206])
 def test_a_success_that_is_not_the_page_is_could_not_tell_with_its_status(
     fetch, site, tmp_path, status
@@ -143,7 +137,6 @@ def test_a_page_passed_on_by_a_go_between_is_ok(fetch, site):
     assert facts(fetch, site.url("/p"))[0] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_200_with_nothing_in_it_is_could_not_tell(fetch, site, tmp_path):
     site.routes["/p"] = Answer(200, b"")
     target = tmp_path / "p.html"
@@ -153,7 +146,6 @@ def test_a_200_with_nothing_in_it_is_could_not_tell(fetch, site, tmp_path):
     assert not target.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status, action", [(202, "challenge"), (405, "captcha")])
 def test_the_bot_check_of_amazons_firewall_is_refused_by_its_header(fetch, site, status, action):
     site.routes["/p"] = page(status=status, headers={"x-amzn-waf-action": action})
@@ -164,7 +156,6 @@ def test_the_bot_check_of_amazons_firewall_is_refused_by_its_header(fetch, site,
 # From https to http.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_redirect_from_https_to_http_is_followed_and_said(fetch, monkeypatch):
     from webtools import fetch_page
 
