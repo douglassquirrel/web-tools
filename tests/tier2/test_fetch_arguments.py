@@ -2,8 +2,6 @@
 
 import pytest
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def test_an_ftp_address_is_refused_before_any_request(fetch):
     code, out, err = fetch("ftp://files.example.test/a.txt")
@@ -62,10 +60,10 @@ def test_help_names_every_verdict_and_exit_code(fetch):
 @pytest.mark.parametrize(
     "shortened",
     [
-        pytest.param(["--sav", "page.html"], marks=waiting),
-        pytest.param(["--jso"], marks=waiting),
-        pytest.param(["--time", "5"], marks=waiting),
-        pytest.param(["--dry"], marks=waiting),
+        ["--sav", "page.html"],
+        ["--jso"],
+        ["--time", "5"],
+        ["--dry"],
         ["--name"],
     ],
 )

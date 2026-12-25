@@ -166,6 +166,7 @@ def _parser():
         description="Fetch one web page safely and say what came back.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("url", metavar="URL", help="one http or https address")
     parser.add_argument(
