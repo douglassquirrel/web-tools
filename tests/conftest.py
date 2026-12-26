@@ -6,17 +6,8 @@ and fails the test at teardown unless the test said it expected it (network_guar
 """
 
 import socket
-from pathlib import Path
 
 import pytest
-
-
-def pytest_collection_modifyitems(items):
-    """Mark the tests named in waiting.txt as failing until their code is here."""
-    waiting = set(Path(__file__).with_name("waiting.txt").read_text().splitlines())
-    for item in items:
-        if item.nodeid in waiting:
-            item.add_marker(pytest.mark.xfail(strict=True, reason="waiting for the code"))
 
 LOCAL = {"127.0.0.1", "localhost"}
 

@@ -6,6 +6,7 @@ import os
 import sys
 import time
 from typing import NamedTuple
+from unicodedata import normalize
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from webtools import fetch_page
@@ -231,8 +232,12 @@ def _same_page_key(address):
     usual = {"http": 80, "https": 443}[parts.scheme.lower()]
     host = parts.hostname.encode("idna").rstrip(b".").removeprefix(b"www.")
     port = parts.port or usual
-    path = unquote_to_bytes(parts.path).rstrip(b"/")
-    return host, None if port == usual else port, path, unquote_to_bytes(parts.query)
+    path = tuple(map(unquote_to_bytes, parts.path.rstrip("/").split("/")))
+    query = tuple(
+        tuple(map(unquote_to_bytes, field.split("=", 1)))
+        for field in parts.query.replace("+", " ").split("&")
+    )
+    return host, None if port == usual else port, path, query
 
 
 def sent_on(asked, final):
@@ -342,13 +347,23 @@ def check_name_form(name):
 
 def name_taken(name, into, text_into):
     """Why NAME cannot be used (an existing NAME.* in either folder), or None."""
+    prefix = name + "."
+    folded = normalize("NFC", prefix).casefold()
+    dots = prefix.count(".")
     for folder in (into, text_into):
-        for existing in sorted(os.listdir(folder)):
-            if existing.startswith(name + "."):
-                return (
-                    f"{os.path.join(folder, existing)} already exists: save-page never writes "
-                    "over a source; choose another name"
-                )
+        entries = set(os.listdir(folder))
+        for existing in sorted(entries):
+            if not existing.startswith(prefix):
+                if not normalize("NFC", existing).casefold().startswith(folded):
+                    continue
+                # The lookup itself respects the spelling rules of this disk.
+                alternate = prefix + existing.split(".", dots)[-1]
+                if alternate in entries or not os.path.lexists(os.path.join(folder, alternate)):
+                    continue
+            return (
+                f"{os.path.join(folder, existing)} already exists: save-page never writes "
+                "over a source; choose another name"
+            )
     return None
 
 

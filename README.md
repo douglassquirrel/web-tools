@@ -281,11 +281,15 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
 | Anything but `ok`, or over the cap | Nothing, in either folder; one line says what came back, so the page can be saved from a browser |
 
 - **It never writes over a file.** Any `NAME.*` in either folder blocks `NAME` (`notes.pdf` blocks
-  a new `notes.html`). `NAME` is a plain file name: no `/`, not starting with `.`.
-- **Nothing is left half-done.** A file gets its name only when it is whole. If the text file cannot be
-  written, the `.html` is removed again. A stop (Ctrl-C, or a `kill`) while the two are written takes
-  effect when both are there. Only a `kill -9`, or the machine going down, can leave a hidden
-  `.web-tools-part-...` file, which may be deleted, or in a rare moment a page without its text.
+  a new `notes.html`). On a disk that treats capitals alike, `Story.html` also blocks `story`.
+  `NAME` is a plain file name: no `/`, not starting with `.`.
+- **Nothing is left half-done.** On a disk with hard links, a file gets its name only when it is
+  whole. If the text file cannot be written, the `.html` is removed again. A stop (Ctrl-C, or a
+  `kill`) while the two are written takes effect when both are there. Only a `kill -9`, or the
+  machine going down, can leave a hidden `.web-tools-part-...` file, which may be deleted, or
+  in a rare moment a page without its text.
+  On a disk without hard links (exFAT, for example), either can also leave an empty file under
+  the page's own name. If it does, remove it by hand before using that name again.
 - **A doubt is said.** What `fetch-page` gives in `detail` for an `ok` page (a redirect from https to http, a
   page whose end is not known) is added to the line that says what was saved, and stands as `detail` in the
   text file's header, which is empty otherwise. With `--from` the tally counts such pages ("1 in doubt").
@@ -544,6 +548,16 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 26 December 2026: mended: on a page that leaves out `</head>`, the words before its first block were lost
   without a sign, and so were words standing loose inside a head. A head now ends where a browser ends it.
   Read again a page whose text seemed to start late.
+- On 26 December 2026, `page-text` learned to read past text boxes containing words like
+  `<script>` on the Mac's Python. A form needs a majority of the page's words on its own to help
+  decide the title or scope. The count of words left out now joins words split by inline markup
+  and excludes formulas outside the article.
+- On 26 December 2026, raised figures started using the whole number even when its bold changes.
+  An exponent containing a subscript gets brackets, and a fraction can have its slash in its own
+  tag. A fraction slash can also make a mixed number after `10`.
+- On 26 December 2026, `save-page` began reporting redirects that change where a path or query
+  splits, and detecting source names that the disk treats as the same before fetching.
+  The saving instructions now explain how to free a name left empty on a disk without hard links.
 
 ## Contributing
 

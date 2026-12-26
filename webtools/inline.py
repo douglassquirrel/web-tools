@@ -12,7 +12,8 @@ DEEPEST = 4  # figures raised within raised ones; what lies deeper is taken as p
 # Raised letters that end a word: a link of only these is no footnote's mark.
 ENDINGS = {"st", "nd", "rd", "th", "er", "re", "me", "eme", "ème", "lle", "tm", "sm"}
 ROMAN = re.compile(r"(?:^|\W)[IVXLCDM]+$")
-FRACTION_LINES = ("/", "\u2044")
+FRACTION_SLASH = "\u2044"
+FRACTION_LINES = ("/", FRACTION_SLASH)
 HALF = re.compile(r"[0-9]{1,4}")  # of a fraction
 # What may stand between a page's own bracket and a note's mark in it: [1, 2–5 and note
 NOTES_IN_BRACKETS = re.compile(
@@ -46,6 +47,7 @@ class _Frame:
         self.pieces = []  # [(words, bold)], marks and brackets among them
         self.has_own = False  # of a raised one: whether it has words that are in no note
         self.holds_note = False  # of a raised one
+        self.has_subscript = False
         self.first = None  # of a link: a raised figure it begins with, (start, end, as marked)
         self.said = ""  # of a link: its words that stand before this frame
         self.before = None  # what _before gives for its place, once it was asked for
@@ -71,13 +73,27 @@ def _wrapped(pieces, opening, closing=""):
 def _before(frames):
     """The word before this place ("" if none), and whether white space follows it."""
     spaced = False
+    suffix = []
     for frame in reversed(frames):
         for piece in reversed(frame.pieces):
             words = _words([piece])
-            if words.strip():
-                return words.rsplit(None, 1)[-1], spaced or words[-1].isspace()
-            spaced = spaced or bool(words)
-    return "", spaced
+            if not words:
+                continue
+            if suffix and words[-1].isspace():
+                return "".join(reversed(suffix)), spaced
+            if not suffix:
+                spaced = spaced or words[-1].isspace()
+            stripped = words.rstrip()
+            tail = stripped.rsplit(None, 1)
+            if not tail:
+                continue
+            if not suffix and tail[-1].endswith(","):
+                return tail[-1], spaced
+            suffix.append(tail[-1])
+            # A number can span several pieces when some of its characters are styled.
+            if tail[-1] != stripped or not all(ch.isdecimal() or ch in ".," for ch in stripped):
+                return "".join(reversed(suffix)), spaced
+    return "".join(reversed(suffix)), spaced
 
 
 def _has_figure_or_letter(text):
@@ -103,9 +119,23 @@ def _ends_a_word(text, word):
     return letters in "aeoªº" and bool(WHOLE_NUMBER.search(word) or ROMAN.search(word))
 
 
-def _is_whole_number_before(word, upper, lower):
+def _is_whole_number_before(word, upper, lower, slash):
     """Whether 2 stands before a fraction in 2<sup>1</sup>/<sub>2</sub>: it may be a power, 10^6/10."""
-    return word.isdecimal() and word != "10" and int(upper) < int(lower)
+    return (
+        word.isdecimal() and (word != "10" or slash == FRACTION_SLASH) and int(upper) < int(lower)
+    )
+
+
+def _fraction_line(pieces, start):
+    """The slash between two halves, where nothing else but space stands between them."""
+    slash = None
+    for at in range(start, len(pieces)):
+        text = _words([pieces[at]]).strip()
+        if text:
+            if slash or text not in FRACTION_LINES:
+                return None
+            slash = text
+    return slash
 
 
 def _needs_no_mark(mark, text, word, spaced):
@@ -220,9 +250,13 @@ class _Block:
             if not text[-1].isdigit():
                 return plain
             return _wrapped(plain, OPENS_RAISED if mark == "^" else OPENS_LOWERED, CLOSES)
+        if frame.tag == "sub":
+            outer = next((f for f in reversed(self.frames) if f.tag in RAISED), None)
+            if outer is not None and outer.tag == "sup":
+                outer.has_subscript = True
         if text[0] == "(" and text[-1] == ")":
             return _wrapped(plain, mark)
-        if ended and (" " in text or SIGN_INSIDE.search(text)):
+        if ended and (" " in text or frame.has_subscript or SIGN_INSIDE.search(text)):
             return _wrapped(plain, mark + "(", ")")
         return _wrapped(plain, mark + OPENS, CLOSES)
 
@@ -232,11 +266,10 @@ class _Block:
             return False
         holder, start, end, plain, whole = self.over
         self.over = None
-        between = parent.pieces[end : end + 3]
-        near = holder is parent and len(parent.pieces) <= end + 2
-        if not near or _words(between).strip() not in FRACTION_LINES:
+        slash = _fraction_line(parent.pieces, end) if holder is parent else None
+        if not slash:
             return False
-        if whole and not _is_whole_number_before(whole, tidy(_words(plain)), text):
+        if whole and not _is_whole_number_before(whole, tidy(_words(plain)), text, slash):
             return False
         parent.pieces[start:end] = [(" " if whole else "", plain[0][1]), *plain]  # 2 1/2, not 21/2
         if parent.first and parent.first[0] == start:

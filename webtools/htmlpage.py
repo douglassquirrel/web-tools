@@ -5,6 +5,7 @@ Shared by fetch-page (the kind and the title) and page-text (everything).
 
 import codecs
 import re
+from html import unescape
 from html.parser import HTMLParser
 
 from webtools.inline import RAISED, set_out, tidy
@@ -87,6 +88,8 @@ MAY_HOLD_BLOCKS = {"foreignobject", "desc", "title", "annotation-xml"}
 MAY_HOLD_BLOCKS |= {"mi", "mo", "mn", "ms", "mtext"}
 FOREIGN = {"svg", "math"}
 FORMULA = "[formula]"
+# Keep a formula distinct from literal text through inline layout, without shifting bold runs.
+FORMULA_TOKEN = "[formul\ud806]"
 VOID = {
     "area",
     "base",
@@ -145,6 +148,7 @@ BOUNDARIES = {
     "tr",
     "ul",
 } | set(HEADINGS)
+WORD_BREAKS = BOUNDARIES | {"br", "option", "optgroup"}
 CONTAINERS = ("article", "main", "role-main")
 # Python knows these, but no page is written in them: browsers do not know them.
 NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
@@ -268,11 +272,13 @@ class Block:
     def __init__(self, kind, level, text, links, inside):
         self.kind = kind  # "heading", "paragraph", "list item" or "quote"
         self.level = level  # 1 to 6 for a heading, else None
-        self.text = text
+        self.text = text.replace(FORMULA_TOKEN, FORMULA)
         self.links = links  # [{"text": ..., "href": ...}]
         self.inside = inside  # the open containers, outermost first: (("main", 0), ("article", 2))
         self.in_article = False
         self.in_form = False
+        self.form = None
+        self.words_without_formulas = len(text.replace(FORMULA_TOKEN, "").split())
         self.h1 = None  # for the text of an <h1>, which one it is, counted from 1
         self.styles = []
 
@@ -301,9 +307,15 @@ class _Open:
         self.skips = skips
         self.container = container  # "article", "main", "role-main" or None
         self.number = None
+        self.form = None
 
 
 class _Reader(HTMLParser):
+    # In a text box only its closing tag is markup. Older HTMLParser needs to be told this.
+    textarea_as_cdata = "textarea" not in getattr(HTMLParser, "RCDATA_CONTENT_ELEMENTS", ())
+    if textarea_as_cdata:
+        CDATA_CONTENT_ELEMENTS = (*HTMLParser.CDATA_CONTENT_ELEMENTS, "textarea")
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.page = Page()
@@ -311,7 +323,8 @@ class _Reader(HTMLParser):
         self.skipping = 0
         self.place = None  # where the words now skipped stand
         self.wordless = 0
-        self.counts = dict.fromkeys(CONTAINERS, 0)
+        self.left_out_in_word = False
+        self.counts = dict.fromkeys((*CONTAINERS, "form"), 0)
         self.parts = []  # the tokens of the block being read, for set_out
         self.begun = False  # whether any text of it has come
         self.link = None  # the address of the open link
@@ -348,10 +361,14 @@ class _Reader(HTMLParser):
         if container:
             element.number = self.counts[container]
             self.counts[container] += 1
+        if tag == "form":
+            element.form = self.counts[tag]
+            self.counts[tag] += 1
         self.open.append(element)
         if skips:
             if not self.skipping:
                 self.place = "hidden" if hidden else PLACE_OF.get(tag, "hidden")
+                self.left_out_in_word = False
             self.skipping += 1
             self.wordless += tag in NO_WORDS
 
@@ -429,9 +446,16 @@ class _Reader(HTMLParser):
         text, bold_runs = _tidy_with_bold(pieces)
         if text:
             kind, level = self.kind_at_start
+            if FORMULA_TOKEN in text:
+                for link in links:
+                    link["text"] = link["text"].replace(FORMULA_TOKEN, FORMULA)
             block = Block(kind, level, text, links, self.inside_at_start)
-            block.styles = [{"style": "bold", "text": t, "start": s} for t, s in bold_runs]
-            block.in_form, block.h1 = self.in_form_at_start, self.h1_at_start
+            block.styles = [
+                {"style": "bold", "text": t.replace(FORMULA_TOKEN, FORMULA), "start": s}
+                for t, s in bold_runs
+            ]
+            block.form, block.h1 = self.form_at_start, self.h1_at_start
+            block.in_form = block.form is not None
             self.page.blocks.append(block)
         self._begin_block()
 
@@ -452,6 +476,8 @@ class _Reader(HTMLParser):
             self.title_alone = not text_before and not inside
         self._close_head(tag)
         self._close_forgotten(tag)
+        if self.skipping and not self.wordless and tag in WORD_BREAKS:
+            self.left_out_in_word = False
         if tag in BOUNDARIES:
             self._close_implied(tag)
             self._flush()
@@ -461,7 +487,7 @@ class _Reader(HTMLParser):
             self.link = attrs.get("href", "")
             self.parts.append(("open", "a", self.link))
         if tag == "math" and not self.skipping and not _is_hidden(attrs):
-            self._text(FORMULA)
+            self._text(FORMULA_TOKEN)
         if tag in VOID:
             return
         self._push(tag, attrs)
@@ -489,6 +515,8 @@ class _Reader(HTMLParser):
             self.link = None
         if not self._is_open(tag):
             return
+        if self.skipping and not self.wordless and tag in WORD_BREAKS:
+            self.left_out_in_word = False
         if tag in BOUNDARIES:
             self._flush()
         self._pop_to(tag)
@@ -500,14 +528,18 @@ class _Reader(HTMLParser):
     handle_comment = handle_decl = handle_pi = unknown_decl = _other_markup
 
     def handle_data(self, data):
+        if self.textarea_as_cdata and self.cdata_elem == "textarea":
+            data = unescape(data)
         data = _without_controls(data)
         if self.title_parts is not None:
             self.title_parts.append(data)
         if self.wordless and data.strip(NOT_READING):
             self._close_head()
         if self.skipping:
-            if not self.wordless:
-                self.page.left_out[self.place] += len(data.split())
+            if data and not self.wordless:
+                joined = self.left_out_in_word and not data[0].isspace()
+                self.page.left_out[self.place] += len(data.split()) - joined
+                self.left_out_in_word = not data[-1].isspace()
             return
         self._text(data)
 
@@ -516,7 +548,9 @@ class _Reader(HTMLParser):
             self.begun = True
             self.kind_at_start = self._kind()
             self.inside_at_start = self._inside()
-            self.in_form_at_start = self._is_open("form")
+            self.form_at_start = next(
+                (e.form for e in reversed(self.open) if e.tag == "form"), None
+            )
             self.h1_at_start = self.h1
         self.parts.append(("text", data, any(e.tag in BOLD for e in self.open)))
 
@@ -549,6 +583,9 @@ class _Reader(HTMLParser):
 
     def close(self):
         super().close()
+        if self.textarea_as_cdata and self.cdata_elem == "textarea" and self.rawdata:
+            self.handle_data(self.rawdata)
+            self.rawdata = ""
         self._flush()
 
 
@@ -580,8 +617,12 @@ def read_page(body, content_type=""):
 
 def _that_decide(blocks):
     """The blocks that show what the page is about: not a form's, unless most of its words are in one."""
-    others = [block for block in blocks if not block.in_form]
-    return others if 2 * _count(others) >= _count(blocks) else blocks
+    words = {}
+    for block in blocks:
+        words[block.form] = words.get(block.form, 0) + len(block.text.split())
+    total = sum(words.values())
+    majority = next((form for form, count in words.items() if 2 * count > total), None)
+    return [block for block in blocks if block.form is None or block.form == majority]
 
 
 def _first_h1(blocks, whole):
@@ -633,7 +674,7 @@ def choose(page, whole=False):
 
 
 def _count(blocks):
-    return sum(len(block.text.split()) for block in blocks)
+    return sum(block.words_without_formulas for block in blocks)
 
 
 def words_left_out(page, taken):
