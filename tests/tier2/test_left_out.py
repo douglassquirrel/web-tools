@@ -65,6 +65,35 @@ def test_one_word_is_one_word(read):
     assert "left_out: 1 word in menus\n" in read("<nav>Home</nav><p>text</p>")
 
 
+@pytest.mark.parametrize(
+    "menu, count",
+    [
+        ("Home<em>page</em>", 1),
+        ("Home <em>page</em>", 2),
+        ("H<em>ome</em><b>pa</b>ge", 1),
+        ("Home<br>page", 2),
+        ("<p>Home</p><p>page</p>", 2),
+    ],
+)
+def test_inline_tags_do_not_break_words_left_out_of_the_text(read, menu, count):
+    data = json.loads(read(f"<nav>{menu}</nav><p>Story</p>", "--json"))
+    assert data["left_out"] == {**NONE, "menus": count}
+
+
+@pytest.mark.parametrize(
+    "omitted, count",
+    [
+        ("<math><mi>x</mi></math>", 0),
+        ("Before <math><mi>x</mi></math> after", 2),
+        ("A literal [formula]", 3),
+    ],
+)
+def test_only_words_are_counted_outside_the_article(read, omitted, count):
+    html = f"<article><h1>Harbour</h1></article><p>{omitted}</p>"
+    data = json.loads(read(html, "--json"))
+    assert data["left_out"] == {**NONE, "outside": count}
+
+
 def test_every_place_has_its_words(read):
     html = (
         "<aside>a</aside><button>b</button><p hidden>c</p><main><p>text here</p></main><p>out</p>"

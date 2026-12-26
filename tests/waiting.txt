@@ -1,0 +1,31 @@
+tests/tier1/test_page_figures_beside.py::test_tags_written_in_a_textarea_are_counted_as_text[script]
+tests/tier1/test_page_figures_beside.py::test_tags_written_in_a_textarea_are_counted_as_text[style]
+tests/tier1/test_page_figures_beside.py::test_bold_does_not_split_the_number_before_a_raised_figure[1<strong>0</strong>-<sup>6</sup>/<sub>10</sub>-10^6/_10]
+tests/tier1/test_page_figures_beside.py::test_bold_does_not_split_the_number_before_a_raised_figure[12.<b>5</b>-<sup>a</sup>-12.5^a]
+tests/tier1/test_page_figures_beside.py::test_bold_does_not_split_the_number_before_a_raised_figure[12<b>.</b>5-<sup>a</sup>-12.5^a]
+tests/tier1/test_page_figures_beside.py::test_a_subscript_inside_an_exponent_is_grouped[]
+tests/tier1/test_page_raised_more.py::test_two_small_forms_do_not_decide_the_article_or_title
+tests/tier1/test_page_raised_more.py::test_two_forms_with_half_the_words_each_are_given_as_the_whole_page
+tests/tier1/test_page_raised_more.py::test_only_the_form_with_most_of_the_words_can_decide
+tests/tier1/test_page_raised_more.py::test_mixed_numbers_with_an_ordinary_or_fraction_slash[\u2044-10]
+tests/tier1/test_page_raised_more.py::test_only_a_slash_and_space_may_separate_fraction_halves[<sup>1</sup> <span>/</span> <sub>2</sub> cup-1 / 2 cup]
+tests/tier2/test_left_out.py::test_inline_tags_do_not_break_words_left_out_of_the_text[Home<em>page</em>-1]
+tests/tier2/test_left_out.py::test_inline_tags_do_not_break_words_left_out_of_the_text[H<em>ome</em><b>pa</b>ge-1]
+tests/tier2/test_left_out.py::test_only_words_are_counted_outside_the_article[<math><mi>x</mi></math>-0]
+tests/tier2/test_left_out.py::test_only_words_are_counted_outside_the_article[Before <math><mi>x</mi></math> after-2]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[0-Story.html-story]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[0-STORY.pdf-story]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[0-story.html.txt-STORY]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[0-Caf\xe9.html-cafe\u0301]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[1-Story.html-story]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[1-STORY.pdf-story]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[1-story.html.txt-STORY]
+tests/tier2/test_save_page_dry_run_and_program.py::test_a_source_name_uses_the_folders_own_comparison[1-Caf\xe9.html-cafe\u0301]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/?q=red%26sort%3Dnew-/?q=red&sort=new-True]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/?a%3Db-/?a=b-True]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/a%2Fb-/a/b-True]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/a%2F-/a-True]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/?q=a+b-/?q=a%20b-False]
+tests/tier2/test_save_page_sent_on.py::test_address_escapes_preserve_path_and_query_boundaries[/?q=a%2Bb-/?q=a+b-True]
+tests/tier2/test_save_page_sent_on.py::test_the_save_line_reports_a_changed_query_without_a_server
+tests/tier2/test_saved_whole.py::test_the_readme_explains_the_empty_name_left_on_disks_without_hard_links

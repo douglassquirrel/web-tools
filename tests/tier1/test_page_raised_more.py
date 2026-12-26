@@ -47,6 +47,30 @@ def test_a_page_all_in_one_form_is_chosen_from_like_any_other():
     assert read(html).title == "Story"
 
 
+def test_two_small_forms_do_not_decide_the_article_or_title():
+    html = (
+        "<main><form><h1>Search this site</h1></form><form><p>Sign up now</p></form></main>"
+        "<article><h1>Harbour opens</h1><p>Ferries resume.</p></article>"
+    )
+    assert taken(html) == ("article", ["Harbour opens", "Ferries resume."])
+    assert read(html).title == "Harbour opens"
+
+
+def test_two_forms_with_half_the_words_each_are_given_as_the_whole_page():
+    html = "<main><form><h1>First</h1></form></main><form><p>Second</p></form>"
+    assert taken(html) == ("whole page", ["First", "Second"])
+    assert read(html).title == ""
+
+
+def test_only_the_form_with_most_of_the_words_can_decide():
+    html = (
+        "<main><form><h1>Search</h1></form></main>"
+        f"<form><article>{STORY}</article></form><p>By us</p>"
+    )
+    assert taken(html) == ("article", ["Story", "Real story words here."])
+    assert read(html).title == "Story"
+
+
 def test_the_title_taken_from_the_heading_reads_as_the_heading_does():
     page = read("<h1>Area 10<sup>6</sup> km</h1><p>words</p>")
     assert (page.title, page.blocks[0].text) == ("Area 10^6 km", "Area 10^6 km")
@@ -167,6 +191,29 @@ def test_brackets_and_halves_are_only_what_they_are(html, expected):
 @pytest.mark.parametrize("upper, lower", [("\u00b2", "\u00b3"), ("1" * 5000, "2" * 5000)])
 def test_odd_numbers_make_no_fraction_and_no_traceback(upper, lower):
     assert upper in text(f"2<sup>{upper}</sup>/<sub>{lower}</sub>")
+
+
+@pytest.mark.parametrize("whole", ["9", "10", "100", "110"])
+@pytest.mark.parametrize("slash", ["/", "⁄"])
+def test_mixed_numbers_with_an_ordinary_or_fraction_slash(whole, slash):
+    expected = f"{whole} 1{slash}2 inches"
+    if whole == "10" and slash == "/":
+        expected = "10^1/_2 inches"
+    assert text(f"{whole}<sup>1</sup>{slash}<sub>2</sub> inches") == expected
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("<sup>1</sup> <span>/</span> <sub>2</sub> cup", "1 / 2 cup"),
+        ("<span><sup>1</sup></span> / <sub>2</sub> cup", "1 / 2 cup"),
+        ("<sup>1</sup> / <span><sub>2</sub></span> cup", "1 / 2 cup"),
+        ("<sup>1</sup> <span>over</span> <sub>2</sub> cup", "1 over _2 cup"),
+        ("<sup>1</sup> / <span>about</span> <sub>2</sub> cup", "1 / about _2 cup"),
+    ],
+)
+def test_only_a_slash_and_space_may_separate_fraction_halves(html, expected):
+    assert text(html) == expected
 
 
 def test_a_heading_never_closed_does_not_make_the_page_its_title():

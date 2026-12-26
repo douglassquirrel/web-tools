@@ -208,3 +208,34 @@ def test_many_raised_signs_are_read_in_good_time():
     began = time.monotonic()
     assert line("x" + "<sup>-</sup>" * 24_000) == "x" + "-" * 24_000
     assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize("tag", ["script", "style"])
+def test_tags_written_in_a_textarea_are_counted_as_text(tag):
+    html = f"<form><textarea>Use <{tag}> here.</textarea><p>After</p></form>"
+    page = read(html)
+    assert ([block.text for block in page.blocks], page.left_out["controls"]) == (["After"], 3)
+
+
+def test_a_textarea_without_an_end_tag_still_counts_its_words():
+    assert read("<form><textarea>Use&nbsp;this box").left_out["controls"] == 3
+
+
+@pytest.mark.parametrize(
+    "number, raised, expected",
+    [
+        ("1<strong>0</strong>", "<sup>6</sup>/<sub>10</sub>", "10^6/_10"),
+        ("<b>10</b>", "<sup>6</sup>/<sub>10</sub>", "10^6/_10"),
+        ("12.<b>5</b>", "<sup>a</sup>", "12.5^a"),
+        ("<b>12.5</b>", "<sup>a</sup>", "12.5^a"),
+        ("<b>12</b>.5", "<sup>a</sup>", "12.5^a"),
+        ("12<b>.</b>5", "<sup>a</sup>", "12.5^a"),
+    ],
+)
+def test_bold_does_not_split_the_number_before_a_raised_figure(number, raised, expected):
+    assert line(number + raised) == expected
+
+
+@pytest.mark.parametrize("after", ["", "8"])
+def test_a_subscript_inside_an_exponent_is_grouped(after):
+    assert line(f"e<sup>x<sub>1</sub></sup>{after}") == f"e^(x_1){after}"

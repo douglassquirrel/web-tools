@@ -1,8 +1,11 @@
 """save-page: --dry-run, --help, Ctrl-C, and the command as a program (PLAN.md, "save-page")."""
 
+import errno
 import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from tests.site import Answer, page
 from webtools import newfile, save_page
@@ -36,6 +39,69 @@ def test_dry_run_still_refuses_a_name_that_is_taken(save, site, folders):
         site.url("/p"), "--name", "p", "--into", sources, "--text-into", text, "--dry-run"
     )
     assert code == 2 and "already exists" in err
+
+
+@pytest.mark.parametrize(
+    "existing, name",
+    [
+        ("Story.html", "story"),
+        ("STORY.pdf", "story"),
+        ("story.html.txt", "STORY"),
+        ("Café.html", "cafe\u0301"),
+    ],
+)
+@pytest.mark.parametrize("folder", [0, 1])
+def test_a_source_name_uses_the_folders_own_comparison(
+    save, folders, existing, name, folder, monkeypatch
+):
+    original = folders[folder] / existing
+    original.write_bytes(b"x")
+    reported = next(path for path in original.parent.iterdir() if path.is_file())
+    alternate = original.with_name(name + existing[existing.index("."):])
+    args = ("https://news.example/p", "--name", name, "--into", folders[0],
+            "--text-into", folders[1])
+
+    def fetched(*args):
+        pytest.fail("a taken name must be rejected before fetching")
+
+    monkeypatch.setattr(save_page.fetch_page, "fetch", fetched)
+    dry_run = save(*args, "--dry-run")
+    if alternate.exists():
+        assert dry_run == save(*args)
+        code, out, err = dry_run
+        assert (code, out) == (2, "")
+        assert err.startswith(f"save-page: {reported} already exists")
+    else:
+        assert dry_run[:1] == (0,)
+
+
+def test_a_distinct_name_can_be_saved_without_hard_links(save, folders, monkeypatch):
+    sources, text = folders
+    existing = sources / "STORY.html.txt"
+    existing.write_bytes(b"old")
+    lexists = os.path.lexists
+
+    def case_sensitive_lookup(path):
+        if path == str(sources / "story.html.txt"):
+            return False
+        return lexists(path)
+
+    def no_hard_links(*args):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    url = "https://news.example/p"
+    result = {"verdict": "ok", "truncated": False, "kind": "pdf", "detail": "", "final_url": url}
+    body = b"%PDF-1.4 x"
+    monkeypatch.setattr(os.path, "lexists", case_sensitive_lookup)
+    monkeypatch.setattr(os, "link", no_hard_links)
+    monkeypatch.setattr(save_page.fetch_page, "fetch", lambda *args: (result, body))
+    code, _, err = save(url, "--name", "story", "--into", sources, "--text-into", text)
+    assert (code, err) == (0, "")
+    assert (sources / "story.pdf").read_bytes() == body
+    assert existing.read_bytes() == b"old"
+    assert sorted(path.name for path in sources.iterdir()) == [
+        "STORY.html.txt", "story.pdf", "text",
+    ]
 
 
 def test_dry_run_with_a_list_goes_through_every_line_and_fetches_nothing(

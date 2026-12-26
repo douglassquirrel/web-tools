@@ -4,12 +4,21 @@ import builtins
 import errno
 import os
 import signal
+from pathlib import Path
 
 import pytest
 
 from tests.site import Answer, page
 
 LONG = "words " * 150
+
+
+def test_the_readme_explains_the_empty_name_left_on_disks_without_hard_links():
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    promise = readme.split("**Nothing is left half-done.**", 1)[1].split("\n-", 1)[0]
+    assert all(
+        text in promise for text in ("without hard links", "empty file", "remove it by hand")
+    )
 
 
 @pytest.fixture
