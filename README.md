@@ -541,6 +541,9 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   (a sign-in or consent page) of 100 words or more is told of again, with exit 10: since earlier the same day it was
   saved with exit 0. A `head`, `svg` or `math` never closed no longer takes the text after it along.
   `page-text --json` says of each block whether it stands in a form (`in_form`).
+- 26 December 2026: mended: on a page that leaves out `</head>`, the words before its first block were lost
+  without a sign, and so were words standing loose inside a head. A head now ends where a browser ends it.
+  Read again a page whose text seemed to start late.
 
 ## Contributing
 

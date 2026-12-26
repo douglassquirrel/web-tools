@@ -129,7 +129,6 @@ def test_what_belongs_in_a_head_does_not_end_it(in_the_head):
     assert (read(html).title, text(html)) == ("T", "First.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "before_the_title, expected",
     [

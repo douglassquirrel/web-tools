@@ -64,6 +64,8 @@ NO_WORDS = {"head", "script", "style", "template", "svg", "math", "iframe", "obj
 # What may stand in a head, and which of these have insides that do not end it.
 HEAD_CONTENT = frozenset({"title", "script", "style", "noscript", "template", "noframes"})
 HEAD_TAGS = HEAD_CONTENT | {"html", "head", "base", "basefont", "bgsound", "link", "meta"}
+# Blanks, a byte-order mark and what a stray control character became: no reader sees them.
+NOT_READING = " \t\r\n\f\ufeff\ufffd"
 # As browsers do: a drawing or a formula never closed ends where one of these begins, unless it holds
 # an element that may have them.
 END_A_DRAWING = {
@@ -316,6 +318,8 @@ class _Reader(HTMLParser):
         self.title_parts = None
         self.title_done = False
         self.title_alone = False  # whether only the words of an open title came since its tag
+        self.title_from = None  # where those words start in parts, while nothing else has come
+        self.head_cut = False  # whether words or an element ended the head, not a <body>
         self.h1s = 0  # how many <h1> have begun
         self.h1 = None  # the number of the last one, until the end tag of any
         self.whole_h1s = set()  # the numbers of those whose end tag has come
@@ -370,6 +374,7 @@ class _Reader(HTMLParser):
         for element in reversed(self.open):
             if element.tag == "head":
                 self._pop_to("head")
+                self.head_cut = tag != "body"
                 return
             if tag != "body" and element.tag in HEAD_CONTENT:
                 return
@@ -439,7 +444,7 @@ class _Reader(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = {k.lower(): _without_controls(v or "") for k, v in attrs}
-        self.title_alone = False
+        self.title_alone, self.title_from = False, None
         self._read_head(tag, attrs)
         if tag == "title" and self.title_parts == []:
             text_before = "".join(value for what, value, _ in self.parts if what == "text").strip()
@@ -470,6 +475,8 @@ class _Reader(HTMLParser):
         if tag == "title" and self.title_parts is not None:
             if self.title_alone:
                 self._begin_block()  # nothing but the title came since: it is not text as well
+            elif self.head_cut and self.title_from is not None:
+                del self.parts[self.title_from :]  # the head it stood in was cut short
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
@@ -488,7 +495,7 @@ class _Reader(HTMLParser):
 
     def _other_markup(self, _):
         """A title with any in it may be one whose end tag was taken for part of the markup."""
-        self.title_alone = False
+        self.title_alone, self.title_from = False, None
 
     handle_comment = handle_decl = handle_pi = unknown_decl = _other_markup
 
@@ -496,7 +503,7 @@ class _Reader(HTMLParser):
         data = _without_controls(data)
         if self.title_parts is not None:
             self.title_parts.append(data)
-        if self.wordless and data.strip(" \t\r\n\f"):
+        if self.wordless and data.strip(NOT_READING):
             self._close_head()
         if self.skipping:
             if not self.wordless:
@@ -516,7 +523,7 @@ class _Reader(HTMLParser):
     def _read_head(self, tag, attrs):
         """The title, the author and the address, wherever their tags are."""
         if tag == "title" and not self.title_done and not self._in_svg():
-            self.title_parts = []
+            self.title_parts, self.title_from = [], len(self.parts)
         elif tag == "meta":
             name = attrs.get("name", "").lower()
             prop = attrs.get("property", "").lower()
