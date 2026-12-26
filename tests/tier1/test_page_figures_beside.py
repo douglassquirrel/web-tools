@@ -122,7 +122,6 @@ def test_many_notes_behind_many_blanks_are_read_in_good_time():
     assert time.monotonic() - began < 5
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, words",
     [
@@ -135,7 +134,6 @@ def test_the_words_of_a_link_have_the_same_brackets_as_the_text(html, words):
     assert (block.text, block.links[0]["text"]) == (words, words)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [("2<sup>(3)</sup>4", "2^(3)4"), ("la 1,000<sup>e</sup> fois", "la 1,000e fois")],
@@ -144,13 +142,11 @@ def test_brackets_there_already_and_thousands(html, expected):
     assert line(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tags_in_a_title_do_not_end_the_head():
     html = "<head><title>Use of <p> tags in pages</title><meta name=x></head><body><p>text</p>"
     assert text(html) == "text"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_many_raised_signs_are_read_in_good_time():
     import time
 

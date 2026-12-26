@@ -294,10 +294,10 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   the page"), and the tally counts it ("1 sent on"). A change from http to https, of `www.` or of a last
   `/` is not counted. The page is saved, and the exit code stays, since most such moves are honest.
 - **What was left out is said** on the line and in the text file's header, in words, as `page-text` counts it.
-- **Mostly a form.** A page with fewer than 100 words outside its forms may be a sign-in or consent page that no
+- **Mostly a form.** A page with most of its words in a form, and fewer than 100 outside, may be a sign-in or consent page that no
   test caught. It is saved, and exits 10; its line, the warning and `detail` say how many of its words stand in
   a form, and the tally counts it. A page that its site builds as one form is told of in the same way.
-- **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
+- **Short text.** A page with fewer than 100 words of text outside its forms is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
 - **Perhaps misread.** Sometimes the part taken has fewer than 100 words but the whole page has at
@@ -412,7 +412,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (980 tests, about 20 seconds) needs no network: every fetch is from a test server on
+The suite (987 tests, about 20 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);

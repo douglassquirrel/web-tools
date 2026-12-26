@@ -5,6 +5,7 @@ import datetime
 import os
 import sys
 import time
+from typing import NamedTuple
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from webtools import fetch_page
@@ -131,12 +132,21 @@ def _count(blocks):
     return sum(len(block.text.split()) for block in blocks)
 
 
-def _mostly_a_form(blocks):
-    """What to say of a page whose words nearly all stand in a form, or ""."""
-    words = _count(blocks)
-    in_forms = _count(block for block in blocks if block.in_form)
-    outside = words - in_forms
-    if outside >= SHORT_TEXT or not in_forms or (words < SHORT_TEXT and in_forms <= outside):
+class _Reading(NamedTuple):
+    """The text file for a page, and what is to be said of it."""
+
+    text: str
+    scope: str
+    words: int
+    page_words: int
+    outside_forms: int  # of the words
+    left_out: str
+    form: str  # what to say of a page whose words mostly stand in a form, or ""
+
+
+def _of_a_form(words, outside_forms):
+    in_forms = words - outside_forms
+    if outside_forms >= SHORT_TEXT or in_forms <= outside_forms:
         return ""
     return (
         f"{in_forms} of its {words} words stand in a form: "
@@ -148,7 +158,8 @@ def _text_of(result, body):
     page = read_page(body, result["content_type"] or "")
     scope, blocks = choose(page)
     words = _count(blocks)
-    form = _mostly_a_form(blocks)
+    outside_forms = _count(block for block in blocks if not block.in_form)
+    form = _of_a_form(words, outside_forms)
     left_out = said_of(words_left_out(page, blocks), scope)
     header = {
         "url": result["url"],
@@ -163,7 +174,8 @@ def _text_of(result, body):
         "left_out": left_out,
     }
     page_words = _count(page.blocks)
-    return plain_text(header, blocks), scope, words, page_words, left_out, form
+    text = plain_text(header, blocks)
+    return _Reading(text, scope, words, page_words, outside_forms, left_out, form)
 
 
 BROWSER = "Nothing was saved; save it from a browser if it is needed."
@@ -276,7 +288,7 @@ def _keep(result, body, name, into, text_into, doubt):
         return _not_saved(name, EXIT_CANNOT_TELL, why)
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
-    text, scope, words, page_words, left_out, form = _text_of(result, body)
+    text, scope, words, page_words, outside_forms, left_out, form = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
         with held_ctrl_c(f"; {page_path} and {text_path} were saved"), held_back():
@@ -297,9 +309,10 @@ def _keep(result, body, name, into, text_into, doubt):
         outcome = Outcome(EXIT_SHORT_TEXT, line, True, f"{name}: {form}.")
         outcome.mostly_a_form = True
         return outcome
-    if words < SHORT_TEXT:
+    if outside_forms < SHORT_TEXT:
+        where = " outside its forms" if outside_forms < words else ""
         warning = (
-            f"{name} has only {words} words of text: the page may build its text with "
+            f"{name} has only {outside_forms} words of text{where}: the page may build its text with "
             "JavaScript. Check it, and save it from a browser if the text is missing."
         )
         return Outcome(EXIT_SHORT_TEXT, line, True, warning, "short text: check it in a browser")

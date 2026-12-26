@@ -21,7 +21,7 @@ NOTES_IN_BRACKETS = re.compile(
 LONGEST_NOTES = 60  # characters of them
 SIGNS = "+-−–"
 SIGN_INSIDE = re.compile(r"[^\s(\[][-+−–/*×·=<>±][^\s)\]]")  # n+1 and 1/2, not -9 or 2+
-WHOLE_NUMBER = re.compile(r"(?<![0-9.,])[0-9]+\.?$")
+WHOLE_NUMBER = re.compile(r"(?<![0-9.,])(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.?$")
 # Brackets that are there only where a figure follows directly: log_(2)8. A page's text holds none of
 # these characters, since half a character pair is never read from one.
 OPENS, OPENS_RAISED, OPENS_LOWERED, OPENS_NOTE, CLOSES, CLOSES_NOTE = (
@@ -203,7 +203,9 @@ class _Block:
             marked = plain
         parent.pieces += marked
         end = len(parent.pieces)
-        if all(ch in SIGNS for ch in text):
+        if plain is frame.pieces and all(
+            ch in SIGNS for ch in text
+        ):  # one sign, not several joined
             self.sign = (parent, end, frame.tag, start, plain, word, spaced)
         if frame.tag == "sup" and HALF.fullmatch(text):
             joined = not spaced and (word[-1:].isalnum() or word[-1:] == ")")
@@ -218,8 +220,9 @@ class _Block:
             if not text[-1].isdigit():
                 return plain
             return _wrapped(plain, OPENS_RAISED if mark == "^" else OPENS_LOWERED, CLOSES)
-        in_brackets = text[0] == "(" and text[-1] == ")"
-        if ended and not in_brackets and (" " in text or SIGN_INSIDE.search(text)):
+        if text[0] == "(" and text[-1] == ")":
+            return _wrapped(plain, mark)
+        if ended and (" " in text or SIGN_INSIDE.search(text)):
             return _wrapped(plain, mark + "(", ")")
         return _wrapped(plain, mark + OPENS, CLOSES)
 
@@ -252,7 +255,7 @@ class _Block:
             note = tidy(_words(frame.pieces[start:end])) == text and _can_be_note(text)
             if not note:
                 frame.pieces[start:end] = marked
-        said = frame.said + _words(frame.pieces)
+        said = frame.said + _words(_settled(frame.pieces))
         if ended and tidy(said):
             self.links.append({"text": tidy(said), "href": frame.href})
         if raised and in_sup and note:

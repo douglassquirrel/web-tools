@@ -363,7 +363,8 @@ class _Reader(HTMLParser):
     def _close_forgotten(self, tag):
         """A new element (tag) ends a head, a drawing or a formula that was never closed."""
         tags = [element.tag for element in self.open]
-        if "head" in tags and (tag == "body" or tag in BOUNDARIES):
+        in_title = self.title_parts is not None  # where older Pythons take <p> for a tag
+        if "head" in tags and (tag == "body" or (tag in BOUNDARIES and not in_title)):
             within = self.open[tags.index("head") + 1 :]
             if tag == "body" or not any(element.skips for element in within):
                 self._pop_to("head")

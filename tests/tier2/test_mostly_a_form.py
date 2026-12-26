@@ -1,5 +1,5 @@
 """save-page: a page whose words stand in a form may be a sign-in or consent page, and that is said."""
-import pytest  # noqa: I001  (commit-green: for the marks)
+
 
 import json
 
@@ -65,7 +65,6 @@ def test_json_says_which_blocks_stand_in_a_form(tmp_path, capsys):
     assert [(b["text"], b["in_form"]) for b in blocks] == [("one", False), ("two", True)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_page_with_a_smaller_form_is_told_of_as_short(save, site, folders, tmp_path):
     html = "<article><p>" + "word " * 90 + "</p><form><p>" + "more " * 20 + "</p></form></article>"
     code, out, err = run(save, site, folders, html)
