@@ -173,3 +173,43 @@ def test_a_heading_never_closed_does_not_make_the_page_its_title():
     html = "<h1>Harbour reopens</h2><p>One long story.<p>Two more words.<p>And on."
     assert read(html).title == ""
     assert read(html + "<h1>Closed</h1>").title == "Closed"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, title",
+    [
+        ("<h1>Harbour</h2><p>One story.<h1>Later</h1><p>Rest of page.<p>And more.", "Later"),
+        ("<a href=x><h1>Story</a></h1><p>words</p>", "Story"),
+        ("<div><h1>Harbour</div><p>words</p></h1><p>more</p>", "Harbour words"),
+    ],
+)
+def test_the_title_is_what_stands_between_a_heading_and_the_next_end_tag_of_one(html, title):
+    assert read(html).title == title
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("(<sup>1</sup>/<sub>2</sub> cup)", "(1/2 cup)"),
+        ("£<sup>1</sup>/<sub>2</sub>", "£1/2"),
+        ("1–<sup>1</sup>/<sub>2</sub>", "1–1/2"),
+        ('<sup>In 2019<a href="#4">4</a> he wrote</sup>', "In 2019[4] he wrote"),
+        ('so [<a href="#1">1</a> and <a href="#2"><sup>2</sup></a>]', "so [1 and 2]"),
+        (
+            'so [<a href="#1"><sup>1</sup></a>, note <a href="#3"><sup>3</sup></a>]',
+            "so [1, note 3]",
+        ),
+        (
+            "so ["
+            + " " * 70
+            + '<a href="#1"><sup>1</sup></a>,\n'
+            + " " * 70
+            + '<a href="#2"><sup>2</sup></a>]',
+            "so [ 1, 2]",
+        ),
+    ],
+)
+def test_halves_and_notes_beside_signs_and_words(html, expected):
+    assert text(html) == expected
