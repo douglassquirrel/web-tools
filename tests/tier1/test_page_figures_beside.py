@@ -129,6 +129,26 @@ def test_what_belongs_in_a_head_does_not_end_it(in_the_head):
     assert (read(html).title, text(html)) == ("T", "First.")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "before_the_title, expected",
+    [
+        ("\ufeff", "First."),
+        ("\0", "First."),
+        ("Stray", "Stray\nFirst."),
+        ("<x-y>", "First."),
+        ("<div>", "First."),
+    ],
+)
+def test_a_title_in_a_head_cut_short_is_not_text(before_the_title, expected):
+    html = f"<head>{before_the_title}<title>T</title></head><body><p>First.</p>"
+    assert (read(html).title, text(html)) == ("T", expected)
+
+
+def test_a_title_never_closed_in_a_head_cut_short_keeps_the_words():
+    assert "The story." in text("<head>Stray<title>T<p>The story.</p>")
+
+
 @pytest.mark.parametrize("tag", ["svg", "math"])
 def test_a_drawing_or_a_formula_never_closed_ends_at_the_next_block(tag):
     html = f"<article><div><{tag}><path d='M0'><p>The rest</p> of it</div><p>End</p></article>"
