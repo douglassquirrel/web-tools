@@ -123,3 +123,17 @@ def test_a_page_all_in_one_form_is_saved_whole(save, site, folders):
         10,
         True,
     )
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "menu, count",
+    [
+        ("<a href=a>Home</a><a href=b>About</a><a href=c>News</a>", 3),
+        ("<span>2 May</span><span>By us</span>", 4),
+        ("Home<img src=x>About", 2),
+    ],
+)
+def test_things_set_side_by_side_are_not_one_word(read, menu, count):
+    data = json.loads(read(f"<nav>{menu}</nav><p>Story</p>", "--json"))
+    assert data["left_out"] == {**NONE, "menus": count}

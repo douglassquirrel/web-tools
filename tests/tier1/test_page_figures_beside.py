@@ -239,3 +239,19 @@ def test_bold_does_not_split_the_number_before_a_raised_figure(number, raised, e
 @pytest.mark.parametrize("after", ["", "8"])
 def test_a_subscript_inside_an_exponent_is_grouped(after):
     assert line(f"e<sup>x<sub>1</sub></sup>{after}") == f"e^(x_1){after}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ending", ["</form>", "</form></div>"])
+def test_a_textarea_never_closed_does_not_take_the_page_with_it(ending):
+    html = f"<div><form><textarea>box{ending}<h1>Story</h1><p>Real words here.</p>"
+    assert text(html) == "Story\nReal words here."
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_many_textareas_never_closed_are_read_in_good_time():
+    import time
+
+    began = time.monotonic()
+    assert text("<form><textarea></form><p>x</p>" * 4000) == "\n".join("x" * 4000)
+    assert time.monotonic() - began < 5
