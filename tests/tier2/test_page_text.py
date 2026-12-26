@@ -125,6 +125,7 @@ def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
             "text": "The story",
             "links": [],
             "in_article": True,
+            "in_form": False,
             "styles": [],
         },
         {
@@ -132,6 +133,7 @@ def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
             "text": "It began with a report.",
             "links": [{"text": "a report", "href": "https://source.example.test/report"}],
             "in_article": True,
+            "in_form": False,
             "styles": [],
         },
     ]
@@ -154,6 +156,7 @@ def test_json_with_whole_marks_what_is_outside_the_article(run, story):
         "text": "Buy a boat today.",
         "links": [],
         "in_article": False,
+        "in_form": False,
         "styles": [],
     }
     assert json.loads(out)["scope"] == "whole page"

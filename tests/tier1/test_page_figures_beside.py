@@ -17,7 +17,6 @@ def line(html):
     return text(f"<body><p>{html}</p>")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -38,7 +37,6 @@ def test_a_figure_after_a_raised_one_does_not_run_into_it(html, expected):
     assert line(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -53,7 +51,6 @@ def test_a_figure_with_a_sign_inside_is_in_brackets(html, expected):
     assert line(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -91,13 +88,11 @@ def test_figures_that_need_no_more_get_no_more(html, expected):
 # Elements that no page need close, or that one forgot to.
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_head_never_closed_ends_where_the_page_begins():
     assert text("<html><head><title>T</title><body><p>The whole story</p>") == "The whole story"
     assert text("<head><title>T</title><meta name=x><p>The whole story</p>") == "The whole story"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("tag", ["svg", "math"])
 def test_a_drawing_or_a_formula_never_closed_ends_at_the_next_block(tag):
     html = f"<article><div><{tag}><path d='M0'><p>The rest</p> of it</div><p>End</p></article>"
@@ -112,7 +107,6 @@ def test_blocks_that_belong_in_a_head_or_a_drawing_are_still_left_out():
     assert text(html) == "words"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_choices_of_a_box_are_left_out_and_counted():
     page = read(
         '<form><input list="c"><datalist id="c"><option>Angola</option></datalist><p>one</p></form>'
@@ -120,7 +114,6 @@ def test_the_choices_of_a_box_are_left_out_and_counted():
     assert ([b.text for b in page.blocks], page.left_out["controls"]) == (["one"], 1)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_many_notes_behind_many_blanks_are_read_in_good_time():
     import time
 

@@ -40,6 +40,7 @@ SKIPPED = {
     "button",
     "iframe",
     "select",
+    "datalist",
     "textarea",
     "object",
     "canvas",
@@ -56,9 +57,30 @@ PLACE_OF = {
     "footer": "header_and_footer",
     "button": "controls",
     "select": "controls",
+    "datalist": "controls",
     "textarea": "controls",
 }
 NO_WORDS = {"head", "script", "style", "template", "svg", "math", "iframe", "object", "canvas"}
+# As browsers do: a drawing or a formula never closed ends where one of these begins, unless it holds
+# an element that may have them.
+END_A_DRAWING = {
+    "blockquote",
+    "body",
+    "center",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "hr",
+    "li",
+    "ol",
+    "p",
+    "pre",
+}
+END_A_DRAWING |= {"table", "ul"}
+MAY_HOLD_BLOCKS = {"foreignobject", "desc", "title", "annotation-xml"}
+MAY_HOLD_BLOCKS |= {"mi", "mo", "mn", "ms", "mtext"}
+FOREIGN = {"svg", "math"}
 FORMULA = "[formula]"
 VOID = {
     "area",
@@ -338,6 +360,20 @@ class _Reader(HTMLParser):
             if element.tag == tag:
                 return
 
+    def _close_forgotten(self, tag):
+        """A new element (tag) ends a head, a drawing or a formula that was never closed."""
+        tags = [element.tag for element in self.open]
+        if "head" in tags and (tag == "body" or tag in BOUNDARIES):
+            within = self.open[tags.index("head") + 1 :]
+            if tag == "body" or not any(element.skips for element in within):
+                self._pop_to("head")
+        while tag in END_A_DRAWING or tag in HEADINGS:
+            tags = [element.tag for element in self.open]
+            at = next((n for n in range(len(tags) - 1, -1, -1) if tags[n] in FOREIGN), None)
+            if at is None or MAY_HOLD_BLOCKS.intersection(tags[at:]):
+                return
+            self._pop_to(tags[at])
+
     def _close_implied(self, tag):
         """A new block (tag) closes an open <p>; a new <li> closes the open <li> of its list."""
         for element in reversed(self.open):
@@ -400,6 +436,7 @@ class _Reader(HTMLParser):
             text_before = "".join(value for what, value, _ in self.parts if what == "text").strip()
             inside = {element.tag for element in self.open} - {"html", "body"}
             self.title_alone = not text_before and not inside
+        self._close_forgotten(tag)
         if tag in BOUNDARIES:
             self._close_implied(tag)
             self._flush()

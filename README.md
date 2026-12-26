@@ -211,13 +211,17 @@ redirect the output where you want it.
 - **What is left out is counted,** so that you know when to look: `left_out` says how many words of the page
   are not in the text, and where they stood: "3000 words outside the article, 240 in menus". With
   `--json` it is an object of numbers: `outside`, `menus`, `asides`, `header_and_footer`, `controls` and
-  `hidden`. Scripts, styles, drawings, frames and formulas are not counted.
-- **Raised and lowered figures** never run into what stands before them: `10<sup>6</sup>` gives `10^6`,
-  `CO<sub>2</sub>` gives `CO_2`, `2<sup>n + 1</sup>` gives `2^(n + 1)`, `<sup>1</sup>/<sub>2</sub>` gives
-  `1/2`, and a footnote's mark that is a link gives `[4]`. Raised letters that end a word or a number stay as
-  they are: `19th`, `1er`, `XIXe`, `no`, `BrandTM`. Some things cannot be told apart: a footnote's mark that
-  is no link is given as a power (`2019^4`), so is the end of a word in one letter (`S^t`), and a power of
-  several letters is not marked (`2nk`).
+  `hidden` (what stands in a `noscript` too). Scripts, styles, drawings, frames, formulas and the words inside
+  an `object` or a `canvas` are not counted.
+- **Raised and lowered figures** never run into what stands beside them: `10<sup>6</sup>` gives `10^6`,
+  `CO<sub>2</sub>` gives `CO_2`, `<sup>1</sup>/<sub>2</sub>` gives `1/2`, and a footnote's mark that is a link
+  gives `[4]`. Where the figure could be misread it is in brackets: `2^(n+1)`, `2^(1/2)`, and `log_(2)8` where
+  another figure follows directly. Raised letters that end a word or a whole number stay as they are: `19th`,
+  `1er`, `XIXe`, `no`, `BrandTM`.
+- **What cannot be told apart** in them: a footnote's mark that is no link is given as a power (`2019^4`), and so
+  are the end of a word in one letter (`S^t`) and raised cents (`$4^99`); a power of several letters is not
+  marked (`2nk`), nor is a single `a`, `e` or `o` after a whole number (`2a`); two raised figures side by side
+  (`10^1^2`) may be one figure, or a power and a note. Look at the page itself before you cite such a figure.
 - **A formula** (`math`) leaves `[formula]` where it stood.
 - **The text in a form** is given, but does not decide which part of the page is taken, nor the title, unless
   most of the page is in one.
@@ -230,7 +234,7 @@ redirect the output where you want it.
 The plain output is a header (`url`, `title`, `author`, `scope`, `left_out`), a blank line, then each block as
 a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
 its text. In `--json`, each block has `kind` (`heading`, `paragraph`, `list item`, `quote`),
-`level` (headings only), `text`, `links` (each `text` and `href`), `in_article` and `styles`; a
+`level` (headings only), `text`, `links` (each `text` and `href`), `in_article`, `in_form` and `styles`; a
 missing `url`, `title` or `author` is `null`. `styles` lists the block's bold runs (text in
 `<strong>` or `<b>`), each `{"style": "bold", "text": ..., "start": N}`, where `start` is where the
 run begins in `text`. So `<p><strong>Robin</strong>: Welcome back.</p>` gives
@@ -290,6 +294,9 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   the page"), and the tally counts it ("1 sent on"). A change from http to https, of `www.` or of a last
   `/` is not counted. The page is saved, and the exit code stays, since most such moves are honest.
 - **What was left out is said** on the line and in the text file's header, in words, as `page-text` counts it.
+- **Mostly a form.** A page with fewer than 100 words outside its forms may be a sign-in or consent page that no
+  test caught. It is saved, and exits 10; its line, the warning and `detail` say how many of its words stand in
+  a form, and the tally counts it. A page that its site builds as one form is told of in the same way.
 - **Short text.** A page with fewer than 100 words of text is saved, with a warning and exit 10. It
   may build its text with JavaScript, which these tools do not run. Check it, and save it from a
   browser if the text is missing.
@@ -390,7 +397,7 @@ For one page:
 | 2 | Usage error, nothing fetched: a `NAME.*` that exists in either folder (named), a name that is not a plain file name, a folder that does not exist or cannot be read, not one http(s) address | Choose another name, or correct the command. |
 | 3, 4, 5, 6, 7, 8 | Not saved: refused, broken, unreachable, could not tell (or neither a page nor a PDF), later, over the cap, as for `fetch-page` | Save the page from a browser if it is needed. |
 | 9 | Could not write; nothing was left | Read the message (no room, no permission). |
-| 10 | Saved, but under 100 words of text | Check it; save it from a browser if the text is missing. |
+| 10 | Saved, but under 100 words of text outside forms | Check it: is it the page, or a sign-in or consent page? Save it from a browser if the text is missing. |
 | 11 | Saved, but perhaps misread: the part taken is short and the whole page is not | Check it; `page-text --whole` gives the whole page. |
 | 130 | Stopped with Ctrl-C; it says so if a page was being saved, which is then whole | |
 
@@ -405,7 +412,7 @@ a way `save-page` does not know is `failed` in the tally, with the reason on its
 .venv/bin/ruff check .    # lint
 ```
 
-The suite (937 tests, about 14 seconds) needs no network: every fetch is from a test server on
+The suite (980 tests, about 20 seconds) needs no network: every fetch is from a test server on
 127.0.0.1 (`tests/site.py`), and a guard in `tests/conftest.py` fails any test that looks up a name
 or opens a connection anywhere else. Coverage is 100% of lines and branches. `tests/tier1/` holds
 the pure functions (the verdict, the address check, the character set, the blocks, the article);
@@ -529,6 +536,11 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   pages. Text files made before are as they were.
 - 26 December 2026: `page-text` and `save-page` say how many words they left out, and where they stood: a new
   header line, `left_out`, after the others; the same name in `--json`; and words on `save-page`'s line.
+- 26 December 2026: mended: a figure straight after a raised or lowered one no longer runs into it
+  (`log_(2)8`), and one with a sign or a stroke inside is in brackets (`2^(n+1)`). A page that is mostly a form
+  (a sign-in or consent page) of 100 words or more is told of again, with exit 10: since earlier the same day it was
+  saved with exit 0. A `head`, `svg` or `math` never closed no longer takes the text after it along.
+  `page-text --json` says of each block whether it stands in a form (`in_form`).
 
 ## Contributing
 

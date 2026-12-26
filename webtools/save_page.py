@@ -57,7 +57,8 @@ exit codes (one page):
   7   later                                               a PDF
   8   over the cap, so nothing was saved
   9   could not write; nothing was left
-  10  saved, but under 100 words of text: the page may build its text with JavaScript
+  10  saved, but under 100 words of text outside forms: the page may build its text with
+      JavaScript, or be a sign-in or consent page
   11  saved, but perhaps misread: the part taken is short and the whole page is not
       (at least 100 words and three times as many); page-text --whole gives it all
 exit codes (--from):
@@ -126,10 +127,28 @@ def _write_new(path, data):
         raise WriteFailed(f"could not write {path}: {problem.strerror}") from None
 
 
+def _count(blocks):
+    return sum(len(block.text.split()) for block in blocks)
+
+
+def _mostly_a_form(blocks):
+    """What to say of a page whose words nearly all stand in a form, or ""."""
+    words = _count(blocks)
+    in_forms = _count(block for block in blocks if block.in_form)
+    outside = words - in_forms
+    if outside >= SHORT_TEXT or not in_forms or (words < SHORT_TEXT and in_forms <= outside):
+        return ""
+    return (
+        f"{in_forms} of its {words} words stand in a form: "
+        "check that it is not a sign-in or consent page"
+    )
+
+
 def _text_of(result, body):
     page = read_page(body, result["content_type"] or "")
     scope, blocks = choose(page)
-    words = sum(len(block.text.split()) for block in blocks)
+    words = _count(blocks)
+    form = _mostly_a_form(blocks)
     left_out = said_of(words_left_out(page, blocks), scope)
     header = {
         "url": result["url"],
@@ -140,11 +159,11 @@ def _text_of(result, body):
         "scope": scope,
         "author": page.author or None,
         "words": words,
-        "detail": result["detail"],
+        "detail": "; ".join(filter(None, (result["detail"], form))),
         "left_out": left_out,
     }
-    page_words = sum(len(block.text.split()) for block in page.blocks)
-    return plain_text(header, blocks), scope, words, page_words, left_out
+    page_words = _count(page.blocks)
+    return plain_text(header, blocks), scope, words, page_words, left_out, form
 
 
 BROWSER = "Nothing was saved; save it from a browser if it is needed."
@@ -172,6 +191,7 @@ class Outcome:
         self.note = note  # added to the line, in a list
         self.in_doubt = False  # saved, though not known to be the page as it is
         self.sent_on = False  # saved from another address than the one asked for
+        self.mostly_a_form = False  # saved, though perhaps a sign-in or consent page
 
 
 def _not_saved(name, code, why):
@@ -256,7 +276,7 @@ def _keep(result, body, name, into, text_into, doubt):
         return _not_saved(name, EXIT_CANNOT_TELL, why)
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
-    text, scope, words, page_words, left_out = _text_of(result, body)
+    text, scope, words, page_words, left_out, form = _text_of(result, body)
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
         with held_ctrl_c(f"; {page_path} and {text_path} were saved"), held_back():
@@ -264,6 +284,7 @@ def _keep(result, body, name, into, text_into, doubt):
     except WriteFailed as problem:
         return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
     omitted = f"; left out: {left_out}" if left_out else ""
+    omitted += f"; {form}" if form else ""
     line = f"saved {page_path} and {text_path} ({scope}, {words} words){omitted}{doubt}"
     if words < SHORT_TEXT and page_words >= SHORT_TEXT and page_words >= 3 * words:
         warning = (
@@ -272,6 +293,10 @@ def _keep(result, body, name, into, text_into, doubt):
         )
         note = f"perhaps misread: the whole page has {page_words} words; try page-text --whole"
         return Outcome(EXIT_MISREAD, line, True, warning, note)
+    if form:
+        outcome = Outcome(EXIT_SHORT_TEXT, line, True, f"{name}: {form}.")
+        outcome.mostly_a_form = True
+        return outcome
     if words < SHORT_TEXT:
         warning = (
             f"{name} has only {words} words of text: the page may build its text with "
@@ -354,7 +379,7 @@ def same_host(previous, url):
 
 def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, sleep=time.sleep):
     """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
-    saved = short = misread = in_doubt = elsewhere = 0
+    saved = short = misread = in_doubt = elsewhere = forms = 0
     not_saved = {}
     seen = 0
     previous = None  # the address fetched just before, for the pause
@@ -388,7 +413,8 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
             outcome = _not_saved(name, FAILED, why)
         if outcome.saved:
             saved += 1
-            short += outcome.code == EXIT_SHORT_TEXT
+            short += outcome.code == EXIT_SHORT_TEXT and not outcome.mostly_a_form
+            forms += outcome.mostly_a_form
             misread += outcome.code == EXIT_MISREAD
             in_doubt += outcome.in_doubt
             elsewhere += outcome.sent_on
@@ -400,6 +426,7 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
     tally = f"{'would fetch' if dry_run else 'saved'} {saved} of {seen}"
     flagged = [f"{short} with short text"] if short else []
     flagged += [f"{misread} perhaps misread"] if misread else []
+    flagged += [f"{forms} mostly in a form"] if forms else []
     flagged += [f"{in_doubt} in doubt"] if in_doubt else []
     flagged += [f"{elsewhere} sent on"] if elsewhere else []
     if flagged:

@@ -28,11 +28,11 @@ output:
   with the most words. scope says which: "article", "main", or "whole page" when the page
   marks none (or with --whole). left_out says how many words of the page are not in the text, and
   where they stood (outside the article, in menus ...).
-  A raised figure is given as 10^6, a lowered one as CO_2, a footnote's link as [4], and a formula as
+  A raised figure is given as 10^6 or 2^(n+1), a lowered one as CO_2, a footnote's link as [4], and a formula as
   [formula].
   --json gives one object: url, title, author, scope, left_out (numbers), and blocks, each with kind
   (heading, paragraph, list item, quote), level (headings only), text, links (text and href),
-  in_article, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
+  in_article, in_form, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
   the run begins in text).
 
 It reads the file and nothing else: no request is made, and nothing is written.
@@ -102,7 +102,11 @@ def _as_json(block):
     if block.kind == "heading":
         data["level"] = block.level
     data.update(
-        text=block.text, links=block.links, in_article=block.in_article, styles=block.styles
+        text=block.text,
+        links=block.links,
+        in_article=block.in_article,
+        in_form=block.in_form,
+        styles=block.styles,
     )
     return data
 

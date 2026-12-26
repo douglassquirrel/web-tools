@@ -1,5 +1,5 @@
 """save-page: a page whose words stand in a form may be a sign-in or consent page, and that is said."""
-import pytest  # noqa: I001  (commit-green: for the marks)
+
 
 import json
 
@@ -28,7 +28,6 @@ def header(folders):
     return written.split("\n\n")[0].splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_that_is_nearly_all_a_form_is_saved_said_and_exit_10(save, site, folders):
     code, out, err = run(save, site, folders, COOKIES)
     assert (code, err) == (10, f"save-page: p: {SAID}.\n")
@@ -36,7 +35,6 @@ def test_a_page_that_is_nearly_all_a_form_is_saved_said_and_exit_10(save, site, 
     assert f"detail: {SAID}" in header(folders)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_in_a_list_it_is_on_the_line_and_in_the_tally(save, site, folders, tmp_path):
     listing = tmp_path / "list.txt"
     listing.write_text(f"{site.url('/p')} p\n")
@@ -46,7 +44,6 @@ def test_in_a_list_it_is_on_the_line_and_in_the_tally(save, site, folders, tmp_p
     assert lines[0].count(SAID) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_sign_in_page_is_told_of_as_a_form_and_not_as_javascript(save, site, folders):
     html = "<h1>Welcome</h1><form><p>Give your address to go on</p><button>Go</button></form>"
     code, _, err = run(save, site, folders, html)
@@ -60,7 +57,6 @@ def test_a_story_with_a_small_form_is_not_told_of(save, site, folders):
     assert "detail: " in header(folders)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_says_which_blocks_stand_in_a_form(tmp_path, capsys):
     path = tmp_path / "p.html"
     path.write_text("<p>one</p><form><p>two</p></form>")

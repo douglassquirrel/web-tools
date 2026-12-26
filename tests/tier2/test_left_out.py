@@ -83,7 +83,6 @@ def test_save_page_says_it_on_its_line_and_in_the_text_file(save, site, folders)
     assert header[-2:] == ["detail: ", f"left_out: {SAID}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_all_in_one_form_is_saved_whole(save, site, folders):
     sources, text = folders
     body = (

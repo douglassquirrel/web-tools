@@ -19,6 +19,17 @@ NOTES_IN_BRACKETS = re.compile(
     r"\s*(?:(?:notes?\s+)?(?:[0-9]{1,4}|[a-z])\s*(?:[,;–-]|and\b|&)\s*)*(?:notes?\s+)?"
 )
 LONGEST_NOTES = 60  # characters of them
+SIGNS = "+-−–"
+SIGN_INSIDE = re.compile(r"[^\s(\[][-+−–/*×·=<>±][^\s)\]]")  # n+1 and 1/2, not -9 or 2+
+WHOLE_NUMBER = re.compile(r"(?<![0-9.,])[0-9]+\.?$")
+# Brackets that are there only where a figure follows directly: log_(2)8. A page's text holds none of
+# these characters, since half a character pair is never read from one.
+OPENS, OPENS_RAISED, OPENS_LOWERED, OPENS_NOTE, CLOSES, CLOSES_NOTE = (
+    "\ud800\ud801\ud802\ud803\ud804\ud805"
+)
+IF_FIGURE_FOLLOWS = {OPENS: "(", OPENS_RAISED: "^(", OPENS_LOWERED: "_(", OPENS_NOTE: "["}
+CLOSING = {CLOSES: ")", CLOSES_NOTE: "]"}
+ANY_OF_THEM = re.compile("([\ud800-\ud805])")
 
 
 def tidy(text):
@@ -37,10 +48,11 @@ class _Frame:
         self.holds_note = False  # of a raised one
         self.first = None  # of a link: a raised figure it begins with, (start, end, as marked)
         self.said = ""  # of a link: its words that stand before this frame
+        self.before = None  # what _before gives for its place, once it was asked for
 
 
 def _words(pieces):
-    return "".join(words for words, _ in pieces)
+    return ANY_OF_THEM.sub("", "".join(words for words, _ in pieces))
 
 
 def _wrapped(pieces, opening, closing=""):
@@ -60,9 +72,10 @@ def _before(frames):
     """The word before this place ("" if none), and whether white space follows it."""
     spaced = False
     for frame in reversed(frames):
-        for words, _ in reversed(frame.pieces):
+        for piece in reversed(frame.pieces):
+            words = _words([piece])
             if words.strip():
-                return words.split()[-1], spaced or words[-1].isspace()
+                return words.rsplit(None, 1)[-1], spaced or words[-1].isspace()
             spaced = spaced or bool(words)
     return "", spaced
 
@@ -73,7 +86,7 @@ def _has_figure_or_letter(text):
 
 def _can_be_note(text):
     """Whether the words of a raised link are a note's mark: 4, a, ii, note 3; not TM, th, * or [4]."""
-    if text[:1] == "[" or not _has_figure_or_letter(text):
+    if text[:1] == "[" or not _has_figure_or_letter(text) or text[0] in SIGNS or text[-1] in SIGNS:
         return False
     return text.lower().rstrip(".") not in ENDINGS
 
@@ -87,7 +100,7 @@ def _ends_a_word(text, word):
         return True
     if letters in "oº" and word.strip(".,;:([{«“\"'") in ("n", "N"):
         return True
-    return letters in "aeoªº" and (word.rstrip(".")[-1:].isdigit() or bool(ROMAN.search(word)))
+    return letters in "aeoªº" and bool(WHOLE_NUMBER.search(word) or ROMAN.search(word))
 
 
 def _is_whole_number_before(word, upper, lower):
@@ -112,6 +125,7 @@ class _Block:
         self.links = []
         self.since_bracket = None  # what the page has after its last "[", while that is only notes
         self.over = None  # the last raised number, which may be the upper half of a fraction
+        self.sign = None  # a raised sign, which belongs to a raised figure that follows it directly
 
     def add(self, words, bold):
         self.frames[-1].pieces.append((words, bold))
@@ -161,6 +175,12 @@ class _Block:
             else:
                 self._close_raised(frame, ended=False)
 
+    def _before_frame(self, at, frame):
+        """What stands before a frame, whose place is AT; it does not change while the frame is open."""
+        if frame.before is None:
+            frame.before = _before(self.frames[:at])
+        return frame.before
+
     def _close_raised(self, frame, ended=True):
         parent = self.frames[-1]
         plain, text = frame.pieces, tidy(_words(frame.pieces))
@@ -168,24 +188,40 @@ class _Block:
         if not text or (frame.tag == "sub" and self._is_lower_half(parent, text)):
             parent.pieces += plain
             return
-        word, spaced = _before(self.frames)
+        word, spaced = self._before_frame(len(self.frames), frame)
         spaced = spaced or _words(plain)[0].isspace()
-        only_notes = frame.holds_note and not frame.has_own
-        mark = RAISED[frame.tag]
-        if only_notes or _needs_no_mark(mark, text, word, spaced):
-            marked = plain
-        elif " " in text and ended and not (text[0] == "(" and text[-1] == ")"):
-            marked = _wrapped(plain, mark + "(", ")")
-        else:
-            marked = _wrapped(plain, mark)
+        if self.sign and self.sign[:3] == (parent, start, frame.tag):
+            _, _, _, start, sign_pieces, word, spaced = self.sign
+            plain = sign_pieces + plain
+            text = tidy(_words(plain))
+            del parent.pieces[start:]
+        self.sign = None
+        marked = self._marked(frame, plain, text, word, spaced, ended)
         if frame.tag == "sup" and parent.href and not _before([parent])[0]:
             # Whether it is a note is known when the link ends.
             parent.first = (start, start + len(plain), marked)
             marked = plain
         parent.pieces += marked
+        end = len(parent.pieces)
+        if all(ch in SIGNS for ch in text):
+            self.sign = (parent, end, frame.tag, start, plain, word, spaced)
         if frame.tag == "sup" and HALF.fullmatch(text):
             joined = not spaced and (word[-1:].isalnum() or word[-1:] == ")")
-            self.over = (parent, start, len(parent.pieces), plain, word if joined else "")
+            self.over = (parent, start, end, plain, word if joined else "")
+
+    def _marked(self, frame, plain, text, word, spaced, ended):
+        """The pieces of a raised or lowered figure with the mark and the brackets it needs."""
+        mark = RAISED[frame.tag]
+        if frame.holds_note and not frame.has_own:
+            return plain
+        if _needs_no_mark(mark, text, word, spaced):
+            if not text[-1].isdigit():
+                return plain
+            return _wrapped(plain, OPENS_RAISED if mark == "^" else OPENS_LOWERED, CLOSES)
+        in_brackets = text[0] == "(" and text[-1] == ")"
+        if ended and not in_brackets and (" " in text or SIGN_INSIDE.search(text)):
+            return _wrapped(plain, mark + "(", ")")
+        return _wrapped(plain, mark + OPENS, CLOSES)
 
     def _is_lower_half(self, parent, text):
         """Whether a lowered number is the lower half of a fraction, whose upper half is mended."""
@@ -224,13 +260,39 @@ class _Block:
         elif raised:
             raised.has_own = raised.has_own or _has_figure_or_letter(text)
         # What stands before is looked for only for a note: a block may have thousands of links.
-        in_brackets = (
-            note
-            and not frame.bracketed
-            and ((raised is not None and raised.has_own) or _before(self.frames[:at])[0])
-        )
-        self.frames[-1].pieces += _wrapped(frame.pieces, "[", "]") if in_brackets else frame.pieces
+        if note and not frame.bracketed:
+            follows = (
+                raised.has_own or self._before_frame(at, raised)[0]
+                if raised is not None
+                else _before(self.frames)[0]
+            )
+            opening, closing = ("[", "]") if follows else (OPENS_NOTE, CLOSES_NOTE)
+            frame.pieces = _wrapped(frame.pieces, opening, closing)
+        self.frames[-1].pieces += frame.pieces
         return said
+
+
+def _settled(pieces):
+    """The pieces, each bracket that waits for a figure after it put in or taken out."""
+    settled = []
+    opened = []  # where the opening ones stand in settled
+    closed = None  # the last pair that was closed with nothing after it yet: (its two places)
+    for words, bold in pieces:
+        for part in ANY_OF_THEM.split(words):
+            if part in IF_FIGURE_FOLLOWS:
+                opened.append((len(settled), part))
+                settled.append(("", bold))
+            elif part in CLOSING:
+                closed = (opened.pop(), len(settled), part)
+                settled.append(("", bold))
+            elif part:
+                if closed and part[0].isdigit():
+                    (first, opening), last, closing = closed
+                    settled[first] = (IF_FIGURE_FOLLOWS[opening], settled[first][1])
+                    settled[last] = (CLOSING[closing], settled[last][1])
+                closed = None
+                settled.append((part, bold))
+    return settled
 
 
 def set_out(tokens):
@@ -244,4 +306,4 @@ def set_out(tokens):
         else:
             block.close(value)
     block.finish()
-    return block.frames[0].pieces, block.links
+    return _settled(block.frames[0].pieces), block.links
