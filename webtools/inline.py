@@ -13,6 +13,10 @@ DEEPEST = 4  # figures raised within raised ones; what lies deeper is taken as p
 ENDINGS = {"st", "nd", "rd", "th", "er", "re", "me", "eme", "ème", "lle", "tm", "sm"}
 ROMAN = re.compile(r"(?:^|\W)[IVXLCDM]+$")
 FRACTION_LINES = ("/", "\u2044")
+HALF = re.compile(r"[0-9]{1,4}")  # of a fraction
+# What may stand between a page's own bracket and a note's mark in it: [1, 2–5, a
+NOTES_IN_BRACKETS = re.compile(r"\s*(?:(?:[0-9]{1,4}|[a-z])\s*[,;–-]\s*)*")
+LONGEST_NOTES = 60  # characters of them
 
 
 def tidy(text):
@@ -79,9 +83,14 @@ def _ends_a_word(text, word):
         return False
     if len(letters) > 1:
         return True
-    if letters in "oº" and word in ("n", "N"):
+    if letters in "oº" and word.strip(".,;:([{«“\"'") in ("n", "N"):
         return True
     return letters in "aeoªº" and (word.rstrip(".")[-1:].isdigit() or bool(ROMAN.search(word)))
+
+
+def _is_whole_number_before(word, upper, lower):
+    """Whether 2 stands before a fraction in 2<sup>1</sup>/<sub>2</sub>: it may be a power, 10^6/10."""
+    return word.isdecimal() and word != "10" and int(upper) < int(lower)
 
 
 def _needs_no_mark(mark, text, word, spaced):
@@ -99,23 +108,29 @@ class _Block:
     def __init__(self):
         self.frames = [_Frame()]
         self.links = []
-        self.in_brackets = False  # whether the page's own last bracket is an opening one
+        self.since_bracket = None  # what the page has after its last "[", while that is only notes
         self.over = None  # the last raised number, which may be the upper half of a fraction
 
     def add(self, words, bold):
         self.frames[-1].pieces.append((words, bold))
         if self.frames[-1].tag in RAISED:
             self.frames[-1].own += words
-        opening, closing = words.rfind("["), words.rfind("]")
-        if opening != closing:  # both are -1 where there is none
-            self.in_brackets = opening > closing
+        _, bracket, after = words.rpartition("[")
+        if bracket:
+            self.since_bracket = after
+        elif self.since_bracket is not None:
+            self.since_bracket += words
+        if self.since_bracket is not None and len(self.since_bracket) > LONGEST_NOTES:
+            self.since_bracket = None
 
     def open(self, tag, href):
         if tag == "a":
             self.close("a")
         elif sum(frame.tag in RAISED for frame in self.frames) >= DEEPEST:
             return
-        self.frames.append(_Frame(tag, href, self.in_brackets))
+        since = self.since_bracket
+        bracketed = since is not None and bool(NOTES_IN_BRACKETS.fullmatch(since))
+        self.frames.append(_Frame(tag, href, bracketed))
 
     def close(self, tag):
         """Close the last open `tag` and what is open in it; nothing, if none is open."""
@@ -167,27 +182,31 @@ class _Block:
             parent.first = (start, start + len(plain), marked)
             marked = plain
         parent.pieces += marked
-        if frame.tag == "sup" and text.isdigit():
-            joined = word[-1:].isdigit() and not spaced
-            self.over = (parent, start, len(parent.pieces), plain, joined)
+        if frame.tag == "sup" and HALF.fullmatch(text):
+            joined = bool(word) and not spaced
+            self.over = (parent, start, len(parent.pieces), plain, word if joined else "")
 
     def _is_lower_half(self, parent, text):
         """Whether a lowered number is the lower half of a fraction, whose upper half is mended."""
-        if not self.over or not text.isdigit():
+        if not self.over or not HALF.fullmatch(text):
             return False
-        holder, start, end, plain, joined = self.over
+        holder, start, end, plain, whole = self.over
         self.over = None
         between = parent.pieces[end : end + 3]
         near = holder is parent and len(parent.pieces) <= end + 2
         if not near or _words(between).strip() not in FRACTION_LINES:
             return False
-        parent.pieces[start:end] = [(" " if joined else "", plain[0][1]), *plain]  # 2 1/2, not 21/2
-        parent.first = None
+        if whole and not _is_whole_number_before(whole, tidy(_words(plain)), text):
+            return False
+        parent.pieces[start:end] = [(" " if whole else "", plain[0][1]), *plain]  # 2 1/2, not 21/2
+        if parent.first and parent.first[0] == start:
+            parent.first = None
         return True
 
     def _close_link(self, frame, ended=True):
         """Put a link's pieces where it stood. Gives its words; ended: whether to list it as well."""
-        raised = next((f for f in reversed(self.frames) if f.tag in RAISED), None)
+        at = next((n for n, f in enumerate(self.frames) if f.tag in RAISED), None)
+        raised = None if at is None else self.frames[at]
         in_sup = raised is not None and raised.tag == "sup" and bool(frame.href)
         text = tidy(_words(frame.pieces))
         note = in_sup and _can_be_note(text)
@@ -203,7 +222,7 @@ class _Block:
             raised.holds_note = True
         elif raised:
             raised.own += text
-        in_brackets = note and not frame.bracketed and _before(self.frames)[0]
+        in_brackets = note and not frame.bracketed and _before(self.frames[:at])[0]
         self.frames[-1].pieces += _wrapped(frame.pieces, "[", "]") if in_brackets else frame.pieces
         return said
 

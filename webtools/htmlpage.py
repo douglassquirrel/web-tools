@@ -292,6 +292,7 @@ class _Reader(HTMLParser):
         self.title_done = False
         self.title_alone = False  # whether only the words of an open title came since its tag
         self.h1s = 0  # how many <h1> have begun
+        self.whole_h1s = set()  # which of them have come to their end tag
 
     # -- what is open ---------------------------------------------------------------------------
 
@@ -423,6 +424,8 @@ class _Reader(HTMLParser):
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
+        if tag == "h1" and self._is_open("h1"):
+            self.whole_h1s.add(self.h1s)
         if tag == "a" and self.link is not None:
             self.parts.append(("close", "a", None))
             self.link = None
@@ -511,7 +514,7 @@ def read_page(body, content_type=""):
     reader.feed(text)
     reader.close()
     page = reader.page
-    page.title = page.title or page.og_title or _first_h1(page.blocks)
+    page.title = page.title or page.og_title or _first_h1(page.blocks, reader.whole_h1s)
     return page
 
 
@@ -521,10 +524,10 @@ def _that_decide(blocks):
     return others if 2 * _count(others) >= _count(blocks) else blocks
 
 
-def _first_h1(blocks):
-    """The text of the first <h1> that has any, or ""."""
+def _first_h1(blocks, whole):
+    """The text of the first <h1> that has any and is whole (its number is in whole), or ""."""
     blocks = _that_decide(blocks)
-    first = next((block.h1 for block in blocks if block.h1), None)
+    first = next((block.h1 for block in blocks if block.h1 in whole), None)
     return " ".join(block.text for block in blocks if first and block.h1 == first)
 
 

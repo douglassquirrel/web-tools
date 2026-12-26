@@ -129,6 +129,7 @@ def test_what_is_hidden_is_counted_as_hidden_whatever_it_is():
         ('2019<sup><a href="#f">a</a></sup>', "2019[a]"),
         ('word<sup><a href="#f">ii</a></sup>', "word[ii]"),
         ("x<sup>2</sup>/y<sub>2</sub>", "x^2/y_2"),
+        ('add <a href="/x"><sup>1</sup>/<sub>2</sub> cup</a>', "add 1/2 cup"),
         ("x<sup>2</sup>/<sub>n</sub>", "x^2/_n"),
         ("x<sup>2</sup> and <b>then</b> a <i>y</i><sub>2</sub>", "x^2 and then a y_2"),
         ('word<a href="#f"><sup>*</sup></a>', "word*"),
@@ -143,7 +144,6 @@ def test_a_link_and_a_figure_that_end_the_wrong_way_round():
     assert links('<p>so<sup><a href="#1">1</sup></a> on</p>') == ["1"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [
@@ -169,7 +169,6 @@ def test_odd_numbers_make_no_fraction_and_no_traceback(upper, lower):
     assert upper in text(f"2<sup>{upper}</sup>/<sub>{lower}</sub>")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_heading_never_closed_does_not_make_the_page_its_title():
     html = "<h1>Harbour reopens</h2><p>One long story.<p>Two more words.<p>And on."
     assert read(html).title == ""
