@@ -141,3 +141,36 @@ def test_what_was_read_right_still_is(html, expected):
 
 def test_a_link_and_a_figure_that_end_the_wrong_way_round():
     assert links('<p>so<sup><a href="#1">1</sup></a> on</p>') == ["1"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ('[In 2019<sup><a href="#4">4</a></sup> he wrote]', "[In 2019[4] he wrote]"),
+        ('[In 2019<a href="#4"><sup>4</sup></a> he wrote]', "[In 2019[4] he wrote]"),
+        ('[2019<sup><a href="#4">4</a></sup>]', "[2019[4]]"),
+        ('on [0, 1) in 2019<sup><a href="#4">4</a></sup>', "on [0, 1) in 2019[4]"),
+        ("m<sup>2</sup>/<sub>3</sub>", "m^2/_3"),
+        ("10<sup>6</sup>/<sub>10</sub>", "10^6/_10"),
+        ("5<sup>3</sup>/<sub>2</sub>", "5^3/_2"),
+        ("(n<sup>o</sup> 5)", "(no 5)"),
+        ("n.<sup>o</sup> 5", "n.o 5"),
+        ('10<a href="/x"><sup>6</sup> <sup>1</sup>/<sub>2</sub></a>', "10^6 1/2"),
+        ('<sup><a href="#1">1</a>,<a href="#2">2</a></sup> Smith', "1,2 Smith"),
+    ],
+)
+def test_brackets_and_halves_are_only_what_they_are(html, expected):
+    assert text(html) == expected
+
+
+@pytest.mark.parametrize("upper, lower", [("\u00b2", "\u00b3"), ("1" * 5000, "2" * 5000)])
+def test_odd_numbers_make_no_fraction_and_no_traceback(upper, lower):
+    assert upper in text(f"2<sup>{upper}</sup>/<sub>{lower}</sub>")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_heading_never_closed_does_not_make_the_page_its_title():
+    html = "<h1>Harbour reopens</h2><p>One long story.<p>Two more words.<p>And on."
+    assert read(html).title == ""
+    assert read(html + "<h1>Closed</h1>").title == "Closed"
