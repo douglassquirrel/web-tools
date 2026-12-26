@@ -56,10 +56,30 @@ def test_two_small_forms_do_not_decide_the_article_or_title():
     assert read(html).title == "Harbour opens"
 
 
-def test_two_forms_with_half_the_words_each_are_given_as_the_whole_page():
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_where_nothing_stands_outside_the_forms_all_the_blocks_decide():
     html = "<main><form><h1>First</h1></form></main><form><p>Second</p></form>"
-    assert taken(html) == ("whole page", ["First", "Second"])
-    assert read(html).title == ""
+    assert taken(html) == ("main", ["First"])
+    assert read(html).title == "First"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_headline_in_one_of_several_forms_still_gives_the_title_and_the_article():
+    html = (
+        "<main><form><article><h1>One</h1><p>a b c d</p></article></form>"
+        "<form><p>q r s t v w</p></form></main>"
+    )
+    assert taken(html) == ("article", ["One", "a b c d"])
+    assert read(html).title == "One"
+
+
+def test_words_outside_the_forms_keep_the_forms_from_deciding_when_none_has_most():
+    html = (
+        "<form><h1>First</h1><p>a b c d</p></form><form><p>q r s t v w</p></form>"
+        "<article><h1>Harbour opens</h1><p>Ferries resume.</p></article>"
+    )
+    assert taken(html) == ("article", ["Harbour opens", "Ferries resume."])
+    assert read(html).title == "Harbour opens"
 
 
 def test_only_the_form_with_most_of_the_words_can_decide():
