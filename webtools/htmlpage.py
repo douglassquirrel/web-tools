@@ -292,7 +292,8 @@ class _Reader(HTMLParser):
         self.title_done = False
         self.title_alone = False  # whether only the words of an open title came since its tag
         self.h1s = 0  # how many <h1> have begun
-        self.whole_h1s = set()  # which of them have come to their end tag
+        self.h1 = None  # the number of the last one, until the end tag of any
+        self.whole_h1s = set()  # the numbers of those whose end tag has come
 
     # -- what is open ---------------------------------------------------------------------------
 
@@ -414,8 +415,9 @@ class _Reader(HTMLParser):
         self._push(tag, attrs)
         if tag in RAISED and not self.skipping:
             self.parts.append(("open", tag, None))
-        if tag == "h1":
+        if tag == "h1" and not self.skipping:
             self.h1s += 1
+            self.h1 = self.h1s
 
     def handle_endtag(self, tag):
         if tag == "title" and self.title_parts is not None:
@@ -424,8 +426,10 @@ class _Reader(HTMLParser):
             self.page.title = tidy("".join(self.title_parts))
             self.title_parts = None
             self.title_done = True
-        if tag == "h1" and self._is_open("h1"):
-            self.whole_h1s.add(self.h1s)
+        if tag == "h1" and self.h1:
+            self._flush()  # its text ends here, also where its element is no longer open
+            self.whole_h1s.add(self.h1)
+            self.h1 = None
         if tag == "a" and self.link is not None:
             self.parts.append(("close", "a", None))
             self.link = None
@@ -457,7 +461,7 @@ class _Reader(HTMLParser):
             self.kind_at_start = self._kind()
             self.inside_at_start = self._inside()
             self.in_form_at_start = self._is_open("form")
-            self.h1_at_start = self.h1s if self._is_open("h1") else None
+            self.h1_at_start = self.h1
         self.parts.append(("text", data, any(e.tag in BOLD for e in self.open)))
 
     def _read_head(self, tag, attrs):

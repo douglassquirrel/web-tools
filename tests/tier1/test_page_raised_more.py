@@ -175,7 +175,6 @@ def test_a_heading_never_closed_does_not_make_the_page_its_title():
     assert read(html + "<h1>Closed</h1>").title == "Closed"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, title",
     [
@@ -188,7 +187,6 @@ def test_the_title_is_what_stands_between_a_heading_and_the_next_end_tag_of_one(
     assert read(html).title == title
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [

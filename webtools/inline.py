@@ -14,8 +14,10 @@ ENDINGS = {"st", "nd", "rd", "th", "er", "re", "me", "eme", "ème", "lle", "tm",
 ROMAN = re.compile(r"(?:^|\W)[IVXLCDM]+$")
 FRACTION_LINES = ("/", "\u2044")
 HALF = re.compile(r"[0-9]{1,4}")  # of a fraction
-# What may stand between a page's own bracket and a note's mark in it: [1, 2–5, a
-NOTES_IN_BRACKETS = re.compile(r"\s*(?:(?:[0-9]{1,4}|[a-z])\s*[,;–-]\s*)*")
+# What may stand between a page's own bracket and a note's mark in it: [1, 2–5 and note
+NOTES_IN_BRACKETS = re.compile(
+    r"\s*(?:(?:notes?\s+)?(?:[0-9]{1,4}|[a-z])\s*(?:[,;–-]|and\b|&)\s*)*(?:notes?\s+)?"
+)
 LONGEST_NOTES = 60  # characters of them
 
 
@@ -116,12 +118,11 @@ class _Block:
         if self.frames[-1].tag in RAISED:
             self.frames[-1].own += words
         _, bracket, after = words.rpartition("[")
-        if bracket:
-            self.since_bracket = after
-        elif self.since_bracket is not None:
-            self.since_bracket += words
-        if self.since_bracket is not None and len(self.since_bracket) > LONGEST_NOTES:
-            self.since_bracket = None
+        if not bracket:
+            after = None if self.since_bracket is None else self.since_bracket + words
+        if after is not None:
+            after = re.sub(r"\s+", " ", after)
+        self.since_bracket = after if after is None or len(after) <= LONGEST_NOTES else None
 
     def open(self, tag, href):
         if tag == "a":
@@ -183,7 +184,7 @@ class _Block:
             marked = plain
         parent.pieces += marked
         if frame.tag == "sup" and HALF.fullmatch(text):
-            joined = bool(word) and not spaced
+            joined = not spaced and (word[-1:].isalnum() or word[-1:] == ")")
             self.over = (parent, start, len(parent.pieces), plain, word if joined else "")
 
     def _is_lower_half(self, parent, text):
@@ -222,7 +223,8 @@ class _Block:
             raised.holds_note = True
         elif raised:
             raised.own += text
-        in_brackets = note and not frame.bracketed and _before(self.frames[:at])[0]
+        follows = _before(self.frames[:at])[0] or (raised and _has_figure_or_letter(raised.own))
+        in_brackets = note and not frame.bracketed and follows
         self.frames[-1].pieces += _wrapped(frame.pieces, "[", "]") if in_brackets else frame.pieces
         return said
 
