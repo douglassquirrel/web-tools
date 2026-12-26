@@ -1,5 +1,5 @@
 """save-page: a page whose words stand in a form may be a sign-in or consent page, and that is said."""
-
+import pytest  # noqa: I001  (commit-green: for the marks)
 
 import json
 
@@ -63,3 +63,18 @@ def test_json_says_which_blocks_stand_in_a_form(tmp_path, capsys):
     assert page_text.main([str(path), "--json"]) == 0
     blocks = json.loads(capsys.readouterr().out)["blocks"]
     assert [(b["text"], b["in_form"]) for b in blocks] == [("one", False), ("two", True)]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_short_page_with_a_smaller_form_is_told_of_as_short(save, site, folders, tmp_path):
+    html = "<article><p>" + "word " * 90 + "</p><form><p>" + "more " * 20 + "</p></form></article>"
+    code, out, err = run(save, site, folders, html)
+    assert (code, "stand in a form" in out + err) == (10, False)
+    assert err == (
+        "save-page: p has only 90 words of text outside its forms: the page may build its text with "
+        "JavaScript. Check it, and save it from a browser if the text is missing.\n"
+    )
+    listing = tmp_path / "list.txt"
+    listing.write_text(f"{site.url('/p')} q\n")
+    _, out, _ = run(save, site, folders, html, "--from", listing)
+    assert out.splitlines()[-1] == "saved 1 of 1 (1 with short text)"
