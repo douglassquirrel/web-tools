@@ -1,0 +1,129 @@
+"""page-text: what stands beside a raised figure, elements never closed, and what a form holds."""
+
+import pytest
+
+from webtools.htmlpage import read_page
+
+
+def read(html):
+    return read_page(html.encode())
+
+
+def text(html):
+    return "\n".join(block.text for block in read(html).blocks)
+
+
+def line(html):
+    return text(f"<body><p>{html}</p>")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("log<sub>2</sub>8 is 3", "log_(2)8 is 3"),
+        ("2<sup>3</sup>3<sup>2</sup>", "2^(3)3^2"),
+        ("<sup>1</sup>2019 figures", "^(1)2019 figures"),
+        ('<sup><a href="#n">1</a></sup>2019 figures', "[1]2019 figures"),
+        ('<a href="#n"><sup>1</sup></a>2019 figures', "[1]2019 figures"),
+        ('<a href="/l">log<sub>2</sub></a>8', "log_(2)8"),
+        ('<a href="/l"><sup>2</sup>8</a>', "^(2)8"),
+        ('x<a href="/l"><sup>2</sup>8</a>', "x^(2)8"),
+        ("log<sub>2</sub><b>8</b>", "log_(2)8"),
+        ("Ca<sup>2+</sup>3", "Ca^(2+)3"),
+        ("x<sup>2<sup>3</sup></sup>4", "x^(2^3)4"),
+    ],
+)
+def test_a_figure_after_a_raised_one_does_not_run_into_it(html, expected):
+    assert line(html) == expected
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("2<sup>n+1</sup>", "2^(n+1)"),
+        ("2<sup>1/2</sup>", "2^(1/2)"),
+        ("x<sup>n−1</sup>", "x^(n−1)"),
+        ("e<sup>-x/2</sup>", "e^(-x/2)"),
+        ("S<sub>i=1</sub>", "S_(i=1)"),
+    ],
+)
+def test_a_figure_with_a_sign_inside_is_in_brackets(html, expected):
+    assert line(html) == expected
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("12.5<sup>a</sup> and 3.5<sup>b</sup>", "12.5^a and 3.5^b"),
+        ("10<sup>-</sup><sup>6</sup> m", "10^-6 m"),
+        ("10<sup>−</sup><sup>6</sup>5", "10^(−6)5"),
+        ('s<sup><a href="/w">−1</a></sup>', "s^−1"),
+        ('Ca<sup><a href="/i">2+</a></sup>', "Ca^2+"),
+    ],
+)
+def test_signs_and_table_notes_are_read_as_they_are_meant(html, expected):
+    assert line(html) == expected
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("10<sup>-9</sup> m", "10^-9 m"),
+        ("x<sup>2</sup>y", "x^2y"),
+        ("10<sup>2.5</sup>", "10^2.5"),
+        ("x<sub>1</sub><sup>2</sup>", "x_1^2"),
+        ("Smith<sup>1,2</sup>", "Smith^1,2"),
+        ("2<sup>(n+1)</sup>", "2^(n+1)"),
+        ("19<sup>th</sup>2", "19th2"),
+        ("2019<sup>4</sup> 5", "2019^4 5"),
+        ('2019<sup><a href="#n">4</a></sup>5', "2019[4]5"),
+        ("10<sup>1</sup><sup>2</sup>", "10^1^2"),
+        ("a<sup>-</sup> <sup>6</sup>", "a- ^6"),
+    ],
+)
+def test_figures_that_need_no_more_get_no_more(html, expected):
+    assert line(html) == expected
+
+
+# Elements that no page need close, or that one forgot to.
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_head_never_closed_ends_where_the_page_begins():
+    assert text("<html><head><title>T</title><body><p>The whole story</p>") == "The whole story"
+    assert text("<head><title>T</title><meta name=x><p>The whole story</p>") == "The whole story"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("tag", ["svg", "math"])
+def test_a_drawing_or_a_formula_never_closed_ends_at_the_next_block(tag):
+    html = f"<article><div><{tag}><path d='M0'><p>The rest</p> of it</div><p>End</p></article>"
+    assert text(html).replace("[formula]\n", "") == "The rest\nof it\nEnd"
+
+
+def test_blocks_that_belong_in_a_head_or_a_drawing_are_still_left_out():
+    html = (
+        "<head><noscript><div>Allow scripts</div></noscript><title>T</title></head><body>"
+        "<svg><foreignObject><div>in a drawing</div></foreignObject><text>drawn</text></svg><p>words</p>"
+    )
+    assert text(html) == "words"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_choices_of_a_box_are_left_out_and_counted():
+    page = read(
+        '<form><input list="c"><datalist id="c"><option>Angola</option></datalist><p>one</p></form>'
+    )
+    assert ([b.text for b in page.blocks], page.left_out["controls"]) == (["one"], 1)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_many_notes_behind_many_blanks_are_read_in_good_time():
+    import time
+
+    began = time.monotonic()
+    read("<p>" + "<br>" * 40_000 + "<sup>" + '<a href="#1">1</a>,' * 10_000)
+    assert time.monotonic() - began < 5
