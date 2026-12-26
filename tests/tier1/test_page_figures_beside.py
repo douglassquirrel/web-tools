@@ -93,7 +93,6 @@ def test_a_head_never_closed_ends_where_the_page_begins():
     assert text("<head><title>T</title><meta name=x><p>The whole story</p>") == "The whole story"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "html, expected",
     [

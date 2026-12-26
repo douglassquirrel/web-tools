@@ -61,6 +61,9 @@ PLACE_OF = {
     "textarea": "controls",
 }
 NO_WORDS = {"head", "script", "style", "template", "svg", "math", "iframe", "object", "canvas"}
+# What may stand in a head, and which of these have insides that do not end it.
+HEAD_CONTENT = frozenset({"title", "script", "style", "noscript", "template", "noframes"})
+HEAD_TAGS = HEAD_CONTENT | {"html", "head", "base", "basefont", "bgsound", "link", "meta"}
 # As browsers do: a drawing or a formula never closed ends where one of these begins, unless it holds
 # an element that may have them.
 END_A_DRAWING = {
@@ -360,14 +363,19 @@ class _Reader(HTMLParser):
             if element.tag == tag:
                 return
 
-    def _close_forgotten(self, tag):
-        """A new element (tag) ends a head, a drawing or a formula that was never closed."""
-        tags = [element.tag for element in self.open]
-        in_title = self.title_parts is not None  # where older Pythons take <p> for a tag
-        if "head" in tags and (tag == "body" or (tag in BOUNDARIES and not in_title)):
-            within = self.open[tags.index("head") + 1 :]
-            if tag == "body" or not any(element.skips for element in within):
+    def _close_head(self, tag=None):
+        """End the head when reading matter begins or a body tag arrives."""
+        if not self.wordless or tag in HEAD_TAGS:
+            return
+        for element in reversed(self.open):
+            if element.tag == "head":
                 self._pop_to("head")
+                return
+            if tag != "body" and element.tag in HEAD_CONTENT:
+                return
+
+    def _close_forgotten(self, tag):
+        """A new element (tag) ends a drawing or a formula that was never closed."""
         while tag in END_A_DRAWING or tag in HEADINGS:
             tags = [element.tag for element in self.open]
             at = next((n for n in range(len(tags) - 1, -1, -1) if tags[n] in FOREIGN), None)
@@ -437,6 +445,7 @@ class _Reader(HTMLParser):
             text_before = "".join(value for what, value, _ in self.parts if what == "text").strip()
             inside = {element.tag for element in self.open} - {"html", "body"}
             self.title_alone = not text_before and not inside
+        self._close_head(tag)
         self._close_forgotten(tag)
         if tag in BOUNDARIES:
             self._close_implied(tag)
@@ -487,6 +496,8 @@ class _Reader(HTMLParser):
         data = _without_controls(data)
         if self.title_parts is not None:
             self.title_parts.append(data)
+        if self.wordless and data.strip(" \t\r\n\f"):
+            self._close_head()
         if self.skipping:
             if not self.wordless:
                 self.page.left_out[self.place] += len(data.split())
