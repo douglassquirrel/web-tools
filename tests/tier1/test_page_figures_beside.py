@@ -93,6 +93,43 @@ def test_a_head_never_closed_ends_where_the_page_begins():
     assert text("<head><title>T</title><meta name=x><p>The whole story</p>") == "The whole story"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        (
+            "<html><head><title>T</title>\nOpening words. <em>And these.</em>\n<p>First.</p>",
+            "Opening words. And these.\nFirst.",
+        ),
+        (
+            "<head><title>T</title><span>Opening words.</span><p>First.</p>",
+            "Opening words.\nFirst.",
+        ),
+        ("<head><title>T</title>Stray words.</head><body><p>First.</p>", "Stray words.\nFirst."),
+    ],
+)
+def test_words_that_do_not_belong_in_a_head_end_it(html, expected):
+    assert (read(html).title, text(html)) == ("T", expected)
+
+
+@pytest.mark.parametrize(
+    "in_the_head",
+    [
+        " \n\t\r\f ",
+        "<!-- words -->",
+        "<script>var words;</script>",
+        "<style>p {}</style>",
+        "<noscript>No scripts.</noscript>",
+        "<template><p>Later.</p></template>",
+        "<noframes>No frames.</noframes>",
+        "<base href='/'><basefont><bgsound><link rel=x><meta name=x>",
+    ],
+)
+def test_what_belongs_in_a_head_does_not_end_it(in_the_head):
+    html = f"<head>{in_the_head}<title>T</title></head><body><p>First.</p>"
+    assert (read(html).title, text(html)) == ("T", "First.")
+
+
 @pytest.mark.parametrize("tag", ["svg", "math"])
 def test_a_drawing_or_a_formula_never_closed_ends_at_the_next_block(tag):
     html = f"<article><div><{tag}><path d='M0'><p>The rest</p> of it</div><p>End</p></article>"
