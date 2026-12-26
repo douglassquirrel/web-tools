@@ -211,3 +211,19 @@ def test_the_title_is_what_stands_between_a_heading_and_the_next_end_tag_of_one(
 )
 def test_halves_and_notes_beside_signs_and_words(html, expected):
     assert text(html) == expected
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(
+    "begins, link",
+    [
+        ("<p>so [", '<a href="#1"> </a> '),
+        ("<p><sup>", '<a href="#1">1</a>, '),
+    ],
+)
+def test_a_block_of_many_links_is_read_in_good_time(begins, link):
+    import time
+
+    began = time.monotonic()
+    read(begins + link * 16_000)
+    assert time.monotonic() - began < 5
