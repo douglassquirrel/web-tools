@@ -125,7 +125,6 @@ def test_a_page_all_in_one_form_is_saved_whole(save, site, folders):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "menu, count",
     [

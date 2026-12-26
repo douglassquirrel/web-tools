@@ -548,16 +548,16 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 26 December 2026: mended: on a page that leaves out `</head>`, the words before its first block were lost
   without a sign, and so were words standing loose inside a head. A head now ends where a browser ends it.
   Read again a page whose text seemed to start late.
-- On 26 December 2026, `page-text` learned to read past text boxes containing words like
-  `<script>` on the Mac's Python. A form needs a majority of the page's words on its own to help
-  decide the title or scope. The count of words left out now joins words split by inline markup
-  and excludes formulas outside the article.
-- On 26 December 2026, raised figures started using the whole number even when its bold changes.
-  An exponent containing a subscript gets brackets, and a fraction can have its slash in its own
-  tag. A fraction slash can also make a mixed number after `10`.
-- On 26 December 2026, `save-page` began reporting redirects that change where a path or query
-  splits, and detecting source names that the disk treats as the same before fetching.
-  The saving instructions now explain how to free a name left empty on a disk without hard links.
+- 26 December 2026: the text and the counts of some pages change. A number partly in bold keeps its whole
+  figure (`10^6/_10`, `12.5^a`); a fraction's stroke may stand in a tag of its own; `10 1⁄2` with a fraction
+  slash is a mixed number; an exponent with a lowered sign is in brackets (`e^(x_1)`). A form decides the
+  title and the part taken only where it alone holds most of the words. `left_out` counts a word cut by
+  bold or italic once, and formulas outside the article not at all.
+- 26 December 2026: mended: a text box that holds `<script>` or `<style>` ended the page under the Mac's
+  Python, and a text box never closed took everything after it under a newer one.
+- 26 December 2026: `save-page` says "sent on" also for a redirect that changes where a path or a query is
+  split, and refuses, before it asks the site, a name that this disk takes for one already there (`story`
+  beside `Story.html`). "What changes" now says how to free a name left empty on a disk without hard links.
 
 ## Contributing
 

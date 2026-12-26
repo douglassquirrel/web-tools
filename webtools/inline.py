@@ -75,10 +75,7 @@ def _before(frames):
     spaced = False
     suffix = []
     for frame in reversed(frames):
-        for piece in reversed(frame.pieces):
-            words = _words([piece])
-            if not words:
-                continue
+        for words in filter(None, (_words([piece]) for piece in reversed(frame.pieces))):
             if suffix and words[-1].isspace():
                 return "".join(reversed(suffix)), spaced
             if not suffix:

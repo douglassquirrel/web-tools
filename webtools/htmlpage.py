@@ -148,7 +148,8 @@ BOUNDARIES = {
     "tr",
     "ul",
 } | set(HEADINGS)
-WORD_BREAKS = BOUNDARIES | {"br", "option", "optgroup"}
+# The tags that style letters within a word. Any other one may set two things side by side.
+INSIDE_A_WORD = {"b", "big", "em", "font", "i", "mark", "s", "small", "strong", "sub", "sup", "u"}
 CONTAINERS = ("article", "main", "role-main")
 # Python knows these, but no page is written in them: browsers do not know them.
 NOT_FOR_PAGES = {"idna", "punycode", "undefined", "raw-unicode-escape", "unicode-escape"}
@@ -313,7 +314,7 @@ class _Open:
 class _Reader(HTMLParser):
     # In a text box only its closing tag is markup. Older HTMLParser needs to be told this.
     textarea_as_cdata = "textarea" not in getattr(HTMLParser, "RCDATA_CONTENT_ELEMENTS", ())
-    if textarea_as_cdata:
+    if textarea_as_cdata:  # pragma: no branch (which way it goes depends on the Python)
         CDATA_CONTENT_ELEMENTS = (*HTMLParser.CDATA_CONTENT_ELEMENTS, "textarea")
 
     def __init__(self):
@@ -476,7 +477,7 @@ class _Reader(HTMLParser):
             self.title_alone = not text_before and not inside
         self._close_head(tag)
         self._close_forgotten(tag)
-        if self.skipping and not self.wordless and tag in WORD_BREAKS:
+        if self.skipping and not self.wordless and tag not in INSIDE_A_WORD:
             self.left_out_in_word = False
         if tag in BOUNDARIES:
             self._close_implied(tag)
@@ -515,7 +516,7 @@ class _Reader(HTMLParser):
             self.link = None
         if not self._is_open(tag):
             return
-        if self.skipping and not self.wordless and tag in WORD_BREAKS:
+        if self.skipping and not self.wordless and tag not in INSIDE_A_WORD:
             self.left_out_in_word = False
         if tag in BOUNDARIES:
             self._flush()
@@ -582,10 +583,13 @@ class _Reader(HTMLParser):
         return self.parse_bogus_comment(i, report)
 
     def close(self):
+        if self.cdata_elem == "textarea":
+            # A text box never closed would take the page with it: read what follows as markup.
+            # This has to be said before close(), where a newer Python hands it all over as text.
+            self.CDATA_CONTENT_ELEMENTS = HTMLParser.CDATA_CONTENT_ELEMENTS
+            self.RCDATA_CONTENT_ELEMENTS = ("title",)
+            self.clear_cdata_mode()
         super().close()
-        if self.textarea_as_cdata and self.cdata_elem == "textarea" and self.rawdata:
-            self.handle_data(self.rawdata)
-            self.rawdata = ""
         self._flush()
 
 

@@ -241,17 +241,32 @@ def test_a_subscript_inside_an_exponent_is_grouped(after):
     assert line(f"e<sup>x<sub>1</sub></sup>{after}") == f"e^(x_1){after}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ending", ["</form>", "</form></div>"])
 def test_a_textarea_never_closed_does_not_take_the_page_with_it(ending):
     html = f"<div><form><textarea>box{ending}<h1>Story</h1><p>Real words here.</p>"
     assert text(html) == "Story\nReal words here."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_many_textareas_never_closed_are_read_in_good_time():
     import time
 
     began = time.monotonic()
     assert text("<form><textarea></form><p>x</p>" * 4000) == "\n".join("x" * 4000)
     assert time.monotonic() - began < 5
+
+
+def test_a_formula_in_a_link_is_said_in_the_links_words():
+    page = read("<p><a href=/x>see <math><mi>x</mi></math></a></p>")
+    assert page.blocks[0].links == [{"text": "see [formula]", "href": "/x"}]
+
+
+@pytest.mark.parametrize(
+    "styled, plain",
+    [
+        ("of <b>12</b><sup>b</sup>", "of 12<sup>b</sup>"),
+        ("<a href=/x></a>10<sup>b</sup>", "10<sup>b</sup>"),
+        ('1<a href="#n"><sup></sup></a>0<sup>6</sup>', "10<sup>6</sup>"),
+    ],
+)
+def test_a_number_is_read_the_same_past_bold_and_empty_links(styled, plain):
+    assert line(styled) == line(plain)
