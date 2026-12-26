@@ -620,10 +620,16 @@ def read_page(body, content_type=""):
 
 
 def _that_decide(blocks):
-    """The blocks that show what the page is about: not a form's, unless most of its words are in one."""
+    """The blocks that show what the page is about: not a form's, unless most of its words are in one.
+
+    Where nothing stands outside the forms, all the blocks decide: leaving some out would take
+    the headline from a page whose every word is in a form.
+    """
     words = {}
     for block in blocks:
         words[block.form] = words.get(block.form, 0) + len(block.text.split())
+    if not words.get(None):
+        return list(blocks)
     total = sum(words.values())
     majority = next((form for form, count in words.items() if 2 * count > total), None)
     return [block for block in blocks if block.form is None or block.form == majority]

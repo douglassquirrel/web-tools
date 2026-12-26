@@ -56,14 +56,12 @@ def test_two_small_forms_do_not_decide_the_article_or_title():
     assert read(html).title == "Harbour opens"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_nothing_stands_outside_the_forms_all_the_blocks_decide():
     html = "<main><form><h1>First</h1></form></main><form><p>Second</p></form>"
     assert taken(html) == ("main", ["First"])
     assert read(html).title == "First"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_headline_in_one_of_several_forms_still_gives_the_title_and_the_article():
     html = (
         "<main><form><article><h1>One</h1><p>a b c d</p></article></form>"

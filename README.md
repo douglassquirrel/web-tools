@@ -553,6 +553,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   slash is a mixed number; an exponent with a lowered sign is in brackets (`e^(x_1)`). A form decides the
   title and the part taken only where it alone holds most of the words. `left_out` counts a word cut by
   bold or italic once, and formulas outside the article not at all.
+- 26 December 2026: mended: on a page whose every word stands in a form, the title and the part taken are
+  chosen from all of it again (the form with most of the words alone had been let decide).
 - 26 December 2026: mended: a text box that holds `<script>` or `<style>` ended the page under the Mac's
   Python, and a text box never closed took everything after it under a newer one.
 - 26 December 2026: `save-page` says "sent on" also for a redirect that changes where a path or a query is
