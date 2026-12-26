@@ -523,11 +523,11 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 25 December 2026: mended: a redirect to an address written in raw UTF-8 (`/café`) went to a wrong one. A web
   page that its site calls a PDF is read and saved as a page. Ctrl-C at the moment a file could not be
   written stops a list, and no longer says that the file was saved.
-- 25 December 2026: the text of some pages changes. A raised or lowered figure no longer runs into what stands
+- 26 December 2026: the text of some pages changes. A raised or lowered figure no longer runs into what stands
   before it (`10^6`, which was `106`; `CO_2`; `[4]` for a footnote's link), a formula leaves `[formula]`, and
   the text in a form is kept: a page all in one form came out empty. Word counts change a little on such
   pages. Text files made before are as they were.
-- 25 December 2026: `page-text` and `save-page` say how many words they left out, and where they stood: a new
+- 26 December 2026: `page-text` and `save-page` say how many words they left out, and where they stood: a new
   header line, `left_out`, after the others; the same name in `--json`; and words on `save-page`'s line.
 
 ## Contributing
