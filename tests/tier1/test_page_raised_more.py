@@ -213,7 +213,6 @@ def test_halves_and_notes_beside_signs_and_words(html, expected):
     assert text(html) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "begins, link",
     [
@@ -222,6 +221,24 @@ def test_halves_and_notes_beside_signs_and_words(html, expected):
     ],
 )
 def test_a_block_of_many_links_is_read_in_good_time(begins, link):
+    import time
+
+    began = time.monotonic()
+    read(begins + link * 16_000)
+    assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize(
+    "begins, link",
+    [
+        ("<p>so [", '<a href="#1"><sup>1</sup></a>, '),
+        ("<p>so<sup>", '<a href="/x"><img></a> '),
+        ("<p>", '<a href="/x"><img></a> '),
+        ("<p>so", "<sup><img></sup> "),
+        ("<p>", "<sup>1</sup>/<sub>2</sub> "),
+    ],
+)
+def test_other_blocks_of_many_links_and_figures_are_too(begins, link):
     import time
 
     began = time.monotonic()

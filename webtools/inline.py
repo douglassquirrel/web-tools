@@ -33,7 +33,7 @@ class _Frame:
         self.href = href
         self.bracketed = bracketed  # whether it stands in brackets the page has itself
         self.pieces = []  # [(words, bold)], marks and brackets among them
-        self.own = ""  # of a raised one: its words that are in no note
+        self.has_own = False  # of a raised one: whether it has words that are in no note
         self.holds_note = False  # of a raised one
         self.first = None  # of a link: a raised figure it begins with, (start, end, as marked)
         self.said = ""  # of a link: its words that stand before this frame
@@ -116,7 +116,7 @@ class _Block:
     def add(self, words, bold):
         self.frames[-1].pieces.append((words, bold))
         if self.frames[-1].tag in RAISED:
-            self.frames[-1].own += words
+            self.frames[-1].has_own = self.frames[-1].has_own or _has_figure_or_letter(words)
         _, bracket, after = words.rpartition("[")
         if not bracket:
             after = None if self.since_bracket is None else self.since_bracket + words
@@ -170,7 +170,7 @@ class _Block:
             return
         word, spaced = _before(self.frames)
         spaced = spaced or _words(plain)[0].isspace()
-        only_notes = frame.holds_note and not _has_figure_or_letter(frame.own)
+        only_notes = frame.holds_note and not frame.has_own
         mark = RAISED[frame.tag]
         if only_notes or _needs_no_mark(mark, text, word, spaced):
             marked = plain
@@ -222,9 +222,13 @@ class _Block:
         if raised and in_sup and note:
             raised.holds_note = True
         elif raised:
-            raised.own += text
-        follows = _before(self.frames[:at])[0] or (raised and _has_figure_or_letter(raised.own))
-        in_brackets = note and not frame.bracketed and follows
+            raised.has_own = raised.has_own or _has_figure_or_letter(text)
+        # What stands before is looked for only for a note: a block may have thousands of links.
+        in_brackets = (
+            note
+            and not frame.bracketed
+            and ((raised is not None and raised.has_own) or _before(self.frames[:at])[0])
+        )
         self.frames[-1].pieces += _wrapped(frame.pieces, "[", "]") if in_brackets else frame.pieces
         return said
 
