@@ -603,6 +603,9 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
   beside `Story.html`). "What changes" now says how to free a name left empty on a disk without hard links.
 - 31 December 2026: `page-text` takes `--charset NAME`, to read a file in the character set you give (a
   UTF-16 page that only its site named, say). Nothing changes without it.
+- 31 December 2026: `page-text --json` gives each link an `absolute_url` beside `href`, which stays as written.
+- 31 December 2026: `save-page` takes `--json`: one object for each page, saved or not. Nothing changes
+  without it.
 
 ## Contributing
 
