@@ -581,7 +581,13 @@ class _Reader(HTMLParser):
                 self.page.author = content
         elif tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
             self.page.canonical = self.page.canonical or attrs.get("href", "").strip()
-        elif tag == "base" and "href" in attrs and self.page.base_href is None:
+        elif (
+            tag == "base"
+            and "href" in attrs
+            and self.page.base_href is None
+            # A browser passes over one inside these.
+            and not any(self._is_open(outer) for outer in ("svg", "math", "template"))
+        ):
             self.page.base_href = attrs["href"].strip()
 
     def parse_marked_section(self, i, report=1):

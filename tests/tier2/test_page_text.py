@@ -201,7 +201,6 @@ def test_json_resolves_links_from_the_first_base_with_an_href(run, tmp_path, bas
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("tag", ["svg", "math", "template"])
 def test_json_passes_over_a_base_inside_a_drawing_formula_or_template(run, tmp_path, tag):
     path = tmp_path / "links.html"
