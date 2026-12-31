@@ -187,6 +187,66 @@ def test_a_latin1_page_declared_in_its_meta_tag_is_read(run, tmp_path):
     assert run(path)[1].endswith("Café crème\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["UTF-16LE", "utf-16-be", "UTF-16"])
+def test_charset_reads_a_utf_16_page_without_a_byte_order_mark(run, tmp_path, name):
+    path = tmp_path / "story.html"
+    html = "<title>Café</title><p>Thé à la menthe</p>"
+    path.write_bytes(html.encode("utf-16-le" if name == "UTF-16" else name))
+    code, out, err = run(path, "--charset", name)
+    assert (code, err) == (0, "")
+    assert "title: Café\n" in out
+    assert out.endswith("\n\nThé à la menthe\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_charset_overrides_meta_for_the_header_and_json_blocks(run, tmp_path):
+    path = tmp_path / "story.html"
+    path.write_bytes(b'<meta charset="utf-8"><h1>Caf\xe9</h1><p>\x801</p>')
+    code, out, err = run("--charset", "latin1", path, "--json")
+    assert (code, err) == (0, "")
+    result = json.loads(out)
+    assert result["title"] == "Café"
+    assert [block["text"] for block in result["blocks"]] == ["Café", "€1"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_charset_takes_precedence_over_a_misleading_byte_order_mark(run, tmp_path):
+    path = tmp_path / "story.html"
+    # The first two bytes of the UTF-32LE mark alone would suggest UTF-16LE.
+    path.write_bytes("\ufeff<p>Café</p>".encode("utf-32-le"))
+    code, out, err = run(path, "--charset", "UTF-32LE")
+    assert (code, err) == (0, "")
+    assert out.split("\n\n", 1)[1] == "Café\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_charset_keeps_the_replacement_for_unreadable_bytes(run, tmp_path):
+    path = tmp_path / "story.html"
+    path.write_bytes(b"<meta charset=latin1><p>Bad \xff byte</p>")
+    code, out, err = run(path, "--charset", "utf-8")
+    assert (code, err) == (0, "")
+    assert out.endswith("Bad � byte\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["unknown-set", "", "hex", "idna", "utf-8;", "utf-8\udcff"])
+def test_an_unknown_or_unsuitable_charset_is_a_usage_error_before_reading(run, tmp_path, name):
+    code, out, err = run(tmp_path / "missing.html", "--charset", name)
+    assert (code, out) == (2, "")
+    assert err.startswith("page-text: ") and "--charset" in err and repr(name) in err
+    assert "unknown" in err and "Traceback" not in err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_charset_does_not_turn_a_pdf_into_html(run, tmp_path):
+    path = tmp_path / "story.pdf"
+    path.write_bytes(b"%PDF-1.7\n" + "<p>Words</p>".encode("utf-16-le"))
+    code, out, err = run(path, "--charset", "UTF-16LE")
+    assert (code, out) == (4, "")
+    assert "seems to be a PDF" in err
+
+
 def test_bytes_that_are_not_utf8_still_give_text(run, tmp_path):
     path = tmp_path / "bad.html"
     path.write_bytes(b"<p>Good \xff\xfe bytes</p>")
@@ -255,6 +315,7 @@ def test_no_file_is_a_usage_error(run):
     assert "usage: page-text" in err
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_explains_the_output_and_exit_codes(run):
     code, out, _ = run("--help")
     assert code == 0
@@ -262,6 +323,7 @@ def test_help_explains_the_output_and_exit_codes(run):
         "--whole",
         "--json",
         "--url",
+        "--charset NAME",
         '"article"',
         '"main"',
         '"whole page"',
