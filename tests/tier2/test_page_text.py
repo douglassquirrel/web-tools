@@ -201,6 +201,21 @@ def test_json_resolves_links_from_the_first_base_with_an_href(run, tmp_path, bas
     ]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("tag", ["svg", "math", "template"])
+def test_json_passes_over_a_base_inside_a_drawing_formula_or_template(run, tmp_path, tag):
+    path = tmp_path / "links.html"
+    path.write_text(
+        f'<{tag}><base href="https://elsewhere.test/"></{tag}>'
+        '<base href="/own/"><p><a href="pier">Pier</a></p>'
+    )
+    code, out, err = run(path, "--json", "--url", "https://site.test/news/story")
+    assert (code, err) == (0, "")
+    assert json.loads(out)["blocks"][0]["links"] == [
+        {"text": "Pier", "href": "pier", "absolute_url": "https://site.test/own/pier"}
+    ]
+
+
 def test_json_keeps_each_href_beside_its_absolute_url(run, tmp_path):
     path = tmp_path / "links.html"
     addresses = [
