@@ -30,7 +30,6 @@ def into(folders):
     return "--into", folders[0], "--text-into", folders[1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_html_gives_the_header_and_verdict_and_keeps_both_files(save, answers, folders, into):
     answers.append(Answer(200, HTML, ARTICLE))
     code, out, err = save(URL, "--name", "story", *into, "--json")
@@ -66,7 +65,6 @@ def test_html_gives_the_header_and_verdict_and_keeps_both_files(save, answers, f
     assert (folders[1] / "plain.html.txt").read_bytes() == written
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_short_text_is_flagged_even_if_the_word_count_includes_forms(save, answers, into):
     body = b"<p>" + b"word " * 90 + b"</p><form><p>" + b"more " * 20 + b"</p></form>"
     answers.append(Answer(200, HTML, body))
@@ -77,7 +75,6 @@ def test_short_text_is_flagged_even_if_the_word_count_includes_forms(save, answe
     assert data["warning"] == "short text"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_redirect_doubt_and_form_warning_survive(save, answers, into, folders):
     answers.extend([
         Answer(302, {"location": "/other"}, b""),
@@ -95,7 +92,6 @@ def test_redirect_doubt_and_form_warning_survive(save, answers, into, folders):
     assert f"detail: {data['detail']}\n" in (folders[1] / "form.html.txt").read_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_list_keeps_order_and_has_no_tally_on_stdout(save, answers, tmp_path, into, folders):
     listing = tmp_path / "list"
     listing.write_text(
@@ -123,7 +119,6 @@ def test_list_keeps_order_and_has_no_tally_on_stdout(save, answers, tmp_path, in
     assert reports[5]["words"] == 1 and "JavaScript" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "answer, code, verdict, reason",
     [
@@ -144,7 +139,6 @@ def test_unsaved_pages_say_why(save, answers, into, folders, answer, code, verdi
     assert list(folders[0].iterdir()) == [folders[1]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_write_failure_is_not_reported_as_ok(save, answers, into, monkeypatch):
     def full(*args):
         raise save_page.WriteFailed("no space")
@@ -157,7 +151,6 @@ def test_write_failure_is_not_reported_as_ok(save, answers, into, monkeypatch):
     assert "no space" in data["detail"] and "Nothing was saved" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_list_goes_on_after_an_unexpected_failure(save, answers, into, tmp_path, monkeypatch):
     listing = tmp_path / "list"
     listing.write_text(f"{URL} a\n{URL}/next b\n")
@@ -177,7 +170,6 @@ def test_a_list_goes_on_after_an_unexpected_failure(save, answers, into, tmp_pat
     assert second["verdict"] == "ok" and second["words"] == 122
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_possible_misreading_still_warns_but_counts_as_saved(save, answers, into, tmp_path):
     body = b"<article><h1>Heading</h1></article><p>" + b"more " * 100 + b"</p>"
     answers.extend([Answer(200, HTML, body)] * 2)
@@ -193,7 +185,6 @@ def test_a_possible_misreading_still_warns_but_counts_as_saved(save, answers, in
     assert json.loads(out) == data
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_address_with_a_line_break_is_still_a_usage_error(save, answers, into):
     address = URL + "/café\u2028words"
     code, out, err = save(address, "--name", "p", *into, "--json", "--dry-run")
@@ -201,7 +192,6 @@ def test_an_address_with_a_line_break_is_still_a_usage_error(save, answers, into
     assert "is not one address" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_dry_run_escapes_the_address_and_fetches_nothing(save, answers, into, tmp_path):
     address = URL + "/café\u202ewords"
     code, out, err = save(address, "--name", "p", *into, "--json", "--dry-run")

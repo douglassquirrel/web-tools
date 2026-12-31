@@ -270,8 +270,8 @@ $ page-text story.html --json
 ### save-page
 
 ```
-save-page URL --name NAME --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]
-save-page --from FILE --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]
+save-page URL --name NAME --into DIR --text-into DIR [--timeout SECONDS] [--dry-run] [--json]
+save-page --from FILE --into DIR --text-into DIR [--timeout SECONDS] [--dry-run] [--json]
 ```
 
 Keeps a web page as a source, with its text beside it, by doing what `fetch-page --save` and
@@ -325,6 +325,26 @@ $ ./save-page https://news.example.org/story --name harbour --into sources --tex
 would fetch: https://news.example.org/story
 would write: sources/harbour.html and sources/text/harbour.html.txt (or sources/harbour.pdf, if it is a PDF)
 ```
+
+**`--json`** prints one object on one line of standard output for each page, even when it could
+not be saved. With `--from`, each entry gets a line in input order, including bad lines. Blank
+lines and comments are skipped and there is no tally. The files and exit codes stay the same.
+A command-line usage error gives no object.
+
+Each object has the ten text header fields above, `verdict` and `warning`. Missing values are `null`.
+`status` and `words` are numbers. As in `page-text --json`, `left_out` gives word counts by place.
+For a PDF or an unsaved page, `scope`, `author`, `words` and `left_out` are `null`.
+
+`warning` is `short text` or `mostly in a form` for a page that would exit 10 on its own,
+`perhaps misread` for one that would exit 11, and `null` otherwise. The full message still
+goes to standard error, even with `--from`.
+
+- `ok` means saved, including a page with a warning or a PDF. For a PDF, `detail` says
+  that there is no text file.
+- `refused`, `broken`, `unreachable`, `could not tell`, `later`, `over the cap`, `write failed`
+  and `failed` are the reasons a page was not saved, as in the plain tally. Read `detail` for more.
+- `bad line` and `name taken` mark list entries that could not be fetched. A dry run gives
+  `would fetch` for each valid entry, with the planned files in `detail`.
 
 Against the same invented page, in a folder with `sources/text/` made:
 

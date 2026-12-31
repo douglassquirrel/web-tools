@@ -19,7 +19,7 @@ from webtools.htmlpage import (
     words_left_out,
 )
 from webtools.newfile import write_new
-from webtools.output import held_ctrl_c, showable
+from webtools.output import held_ctrl_c, print_json, showable
 from webtools.page_text import plain_text
 from webtools.whole import held_back
 
@@ -51,6 +51,12 @@ with --from FILE: one 'URL NAME' to a line (blank lines and # comments skipped);
 past a failure, says what became of each page, and ends with a tally. It waits 1 second
 before a page from the same site as the page just fetched, to be polite.
 
+with --json: one object per line with the text header fields, verdict and warning. Missing
+values are null. left_out gives counts as in page-text --json. A saved page has verdict "ok".
+Its warning is "short text", "mostly in a form" or "perhaps misread", otherwise null.
+The full warning still goes to standard error. A dry run says "would fetch". A list gives
+one object per entry and no tally.
+
 exit codes (one page):
   0   saved
   2   usage error, nothing fetched (a name that is taken or not a plain file name, a folder
@@ -80,12 +86,13 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parser():
+    options = "--into DIR --text-into DIR [--timeout SECONDS] [--dry-run] [--json]"
     parser = _Parser(
         prog="save-page",
         description="Keep a web page as a source, with its text beside it.",
         usage=(
-            "save-page URL --name NAME --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]\n"
-            "       save-page --from FILE --into DIR --text-into DIR [--timeout SECONDS] [--dry-run]"
+            f"save-page URL --name NAME {options}\n"
+            f"       save-page --from FILE {options}"
         ),
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -104,6 +111,7 @@ def _parser():
         "--text-into", metavar="DIR", required=True, help="the folder for its text (NAME.html.txt)"
     )
     parser.add_argument("--timeout", metavar="SECONDS", default="30", help="as for fetch-page")
+    parser.add_argument("--json", action="store_true", help="print one JSON object per page")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -137,8 +145,7 @@ class _Reading(NamedTuple):
     """The text file for a page, and what is to be said of it."""
 
     text: str
-    scope: str
-    words: int
+    header: dict
     page_words: int
     outside_forms: int  # of the words
     left_out: str
@@ -155,28 +162,39 @@ def _of_a_form(words, outside_forms):
     )
 
 
+def _header(result, note=None):
+    """The text header, in file order, with unknown values left empty."""
+    return {
+        "url": result.get("url"),
+        "final_url": result.get("final_url"),
+        "fetched_at": result.get("fetched_at"),
+        "title": result.get("title"),
+        "status": result.get("status"),
+        "scope": None,
+        "author": None,
+        "words": None,
+        "detail": "; ".join(filter(None, (result.get("detail"), note))) or None,
+        "left_out": None,
+    }
+
+
 def _text_of(result, body):
     page = read_page(body, result["content_type"] or "")
     scope, blocks = choose(page)
     words = _count(blocks)
     outside_forms = _count(block for block in blocks if not block.in_form)
     form = _of_a_form(words, outside_forms)
-    left_out = said_of(words_left_out(page, blocks), scope)
-    header = {
-        "url": result["url"],
-        "final_url": result["final_url"],
-        "fetched_at": result["fetched_at"],
-        "title": result["title"],
-        "status": result["status"],
-        "scope": scope,
-        "author": page.author or None,
-        "words": words,
-        "detail": "; ".join(filter(None, (result["detail"], form))),
-        "left_out": left_out,
-    }
+    header = _header(result, form)
+    header.update(
+        scope=scope,
+        author=page.author or None,
+        words=words,
+        left_out=words_left_out(page, blocks),
+    )
+    left_out = said_of(header["left_out"], scope)
     page_words = _count(page.blocks)
-    text = plain_text(header, blocks)
-    return _Reading(text, scope, words, page_words, outside_forms, left_out, form)
+    text = plain_text({**header, "left_out": left_out}, blocks)
+    return _Reading(text, header, page_words, outside_forms, left_out, form)
 
 
 BROWSER = "Nothing was saved; save it from a browser if it is needed."
@@ -194,11 +212,12 @@ def _what_came_back(result):
 
 
 class Outcome:
-    """What became of one page: its exit code, and the line to say (to stdout if saved)."""
+    """What became of one page, for the plain line, JSON report and list tally."""
 
-    def __init__(self, code, line, saved, warning=None, note=None):
+    def __init__(self, code, line, header, saved, warning=None, note=None):
         self.code = code
         self.line = line
+        self.header = header
         self.saved = saved
         self.warning = warning  # for stderr, one page
         self.note = note  # added to the line, in a list
@@ -207,8 +226,11 @@ class Outcome:
         self.mostly_a_form = False  # saved, though perhaps a sign-in or consent page
 
 
-def _not_saved(name, code, why):
-    return Outcome(code, f"not saved {name}: {why}", saved=False)
+def _not_saved(name, code, why, result):
+    # Keep the site's explanation when fetching failed. A failure after fetching needs its own.
+    note = why if result.get("verdict") == "ok" or not result.get("detail") else None
+    header = _header(result, note)
+    return Outcome(code, f"not saved {name}: {why}", header, saved=False)
 
 
 def _write_both(page_path, page_bytes, text_path, text_bytes):
@@ -253,11 +275,11 @@ def save_one(url, name, into, text_into, timeout, clock):
     result, body = fetch_page.fetch(url, timeout, clock)
     if result["verdict"] != "ok":
         why = f"{showable(_what_came_back(result))}. {BROWSER}"
-        return _not_saved(name, fetch_page.EXIT_FOR[result["verdict"]], why)
+        return _not_saved(name, fetch_page.EXIT_FOR[result["verdict"]], why, result)
     if result["truncated"]:
         cap = fetch_page.PDF_CAP if result["kind"] == "pdf" else fetch_page.PAGE_CAP
         why = f"over the cap of {cap} bytes, so it was cut short. {BROWSER}"
-        return _not_saved(name, fetch_page.EXIT_TRUNCATED, why)
+        return _not_saved(name, fetch_page.EXIT_TRUNCATED, why, result)
     said = [result["detail"]] if result["detail"] else []
     elsewhere = sent_on(url, result["final_url"])
     if elsewhere:
@@ -276,30 +298,27 @@ def _keep(result, body, name, into, text_into, doubt):
             with held_ctrl_c(f"; {pdf_path} was saved"):
                 _write_new(pdf_path, body)
         except WriteFailed as problem:
-            return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.")
-        return Outcome(
-            0,
-            f"saved {pdf_path} (a PDF: no text file is written for it; make its text with a PDF tool)"
-            + doubt,
-            True,
-        )
+            return _not_saved(name, EXIT_WRITE_FAILED, f"{problem}. Nothing was saved.", result)
+        note = "a PDF: no text file is written for it; make its text with a PDF tool"
+        return Outcome(0, f"saved {pdf_path} ({note})" + doubt, _header(result, note), True)
     called = showable(result["content_type"] or "not given")
     if result["kind"] != "html":
         why = f"the answer is neither a web page nor a PDF (content type {called})."
-        return _not_saved(name, EXIT_CANNOT_TELL, why)
+        return _not_saved(name, EXIT_CANNOT_TELL, why, result)
     seems = what_it_seems(body, result["content_type"] or "")
     if seems:
         why = f"the site calls it a web page (content type {called}), but it seems to be {seems}."
-        return _not_saved(name, EXIT_CANNOT_TELL, why)
+        return _not_saved(name, EXIT_CANNOT_TELL, why, result)
     page_path = os.path.join(into, name + ".html")
     text_path = os.path.join(text_into, name + ".html.txt")
-    text, scope, words, page_words, outside_forms, left_out, form = _text_of(result, body)
+    text, header, page_words, outside_forms, left_out, form = _text_of(result, body)
+    scope, words = header["scope"], header["words"]
     text_bytes = text.encode("utf-8")  # before anything is written, in case it cannot be
     try:
         with held_ctrl_c(f"; {page_path} and {text_path} were saved"), held_back():
             _write_both(page_path, body, text_path, text_bytes)
     except WriteFailed as problem:
-        return _not_saved(name, EXIT_WRITE_FAILED, str(problem))
+        return _not_saved(name, EXIT_WRITE_FAILED, str(problem), result)
     omitted = f"; left out: {left_out}" if left_out else ""
     omitted += f"; {form}" if form else ""
     line = f"saved {page_path} and {text_path} ({scope}, {words} words){omitted}{doubt}"
@@ -309,9 +328,9 @@ def _keep(result, body, name, into, text_into, doubt):
             f"page has {page_words}. Check it; page-text --whole gives the whole page."
         )
         note = f"perhaps misread: the whole page has {page_words} words; try page-text --whole"
-        return Outcome(EXIT_MISREAD, line, True, warning, note)
+        return Outcome(EXIT_MISREAD, line, header, True, warning, note)
     if form:
-        outcome = Outcome(EXIT_SHORT_TEXT, line, True, f"{name}: {form}.")
+        outcome = Outcome(EXIT_SHORT_TEXT, line, header, True, f"{name}: {form}.")
         outcome.mostly_a_form = True
         return outcome
     if outside_forms < SHORT_TEXT:
@@ -320,8 +339,9 @@ def _keep(result, body, name, into, text_into, doubt):
             f"{name} has only {outside_forms} words of text{where}: the page may build its text with "
             "JavaScript. Check it, and save it from a browser if the text is missing."
         )
-        return Outcome(EXIT_SHORT_TEXT, line, True, warning, "short text: check it in a browser")
-    return Outcome(0, line, True)
+        note = "short text: check it in a browser"
+        return Outcome(EXIT_SHORT_TEXT, line, header, True, warning, note)
+    return Outcome(0, line, header, True)
 
 
 def check_folder(path):
@@ -405,7 +425,28 @@ def same_host(previous, url):
     return urlsplit(previous).hostname == urlsplit(url).hostname
 
 
-def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, sleep=time.sleep):
+def _report_json(outcome):
+    verdict = "ok" if outcome.saved else NOT_SAVED_AS[outcome.code]
+    warning = None
+    if outcome.code == EXIT_SHORT_TEXT:
+        warning = "mostly in a form" if outcome.mostly_a_form else "short text"
+    elif outcome.code == EXIT_MISREAD:
+        warning = "perhaps misread"
+    print_json({**outcome.header, "verdict": verdict, "warning": warning})
+    if not outcome.saved or outcome.sent_on:
+        print(f"save-page: {showable(outcome.line)}", file=sys.stderr)
+    if outcome.warning:
+        print(f"save-page: {showable(outcome.warning)}", file=sys.stderr)
+
+
+def _unfetched_json(url, verdict, detail):
+    header = _header({"url": url, "detail": detail})
+    print_json({**header, "verdict": verdict, "warning": None})
+
+
+def save_many(
+    listing, into, text_into, timeout, clock, out, dry_run=False, sleep=time.sleep, as_json=False
+):
     """Each URL NAME line of the list, going on past failures; exit 0 only if all were saved."""
     saved = short = misread = in_doubt = elsewhere = forms = 0
     not_saved = {}
@@ -418,17 +459,27 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
         try:
             url, name = _parse_line(line)
         except (UsageError, fetch_page.UsageError) as problem:
-            print(f"line {number}: not saved: {problem}", file=out)
+            message = f"line {number}: not saved: {problem}"
+            if as_json:
+                _unfetched_json(None, "bad line", message)
+            else:
+                print(message, file=out)
             not_saved["bad line"] = not_saved.get("bad line", 0) + 1
             continue
         taken = name_taken(name, into, text_into)
         if taken:
-            print(f"not saved {name}: {taken}", file=out)
+            if as_json:
+                _unfetched_json(url, "name taken", taken)
+            else:
+                print(f"not saved {name}: {taken}", file=out)
             not_saved["name taken"] = not_saved.get("name taken", 0) + 1
             continue
         if dry_run:
             saved += 1
-            print(f"would fetch: {showable(url)} as {name}", file=out)
+            if as_json:
+                _unfetched_json(url, "would fetch", would_write(name, into, text_into))
+            else:
+                print(f"would fetch: {showable(url)} as {name}", file=out)
             continue
         if same_host(previous, url):
             sleep(PAUSE)
@@ -438,7 +489,11 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
         except Exception as problem:  # noqa: BLE001 -- one page nobody foresaw must not end the list
             failure = showable(f"{type(problem).__name__}: {problem}")
             why = f"save-page failed on it ({failure}). {BROWSER}"
-            outcome = _not_saved(name, FAILED, why)
+            outcome = _not_saved(name, FAILED, why, {"url": url})
+        if as_json:
+            _report_json(outcome)
+        else:
+            print(outcome.line + (f"; {outcome.note}" if outcome.note else ""), file=out)
         if outcome.saved:
             saved += 1
             short += outcome.code == EXIT_SHORT_TEXT and not outcome.mostly_a_form
@@ -446,11 +501,11 @@ def save_many(listing, into, text_into, timeout, clock, out, dry_run=False, slee
             misread += outcome.code == EXIT_MISREAD
             in_doubt += outcome.in_doubt
             elsewhere += outcome.sent_on
-            print(outcome.line + (f"; {outcome.note}" if outcome.note else ""), file=out)
         else:
-            print(outcome.line, file=out)
             why = NOT_SAVED_AS[outcome.code]
             not_saved[why] = not_saved.get(why, 0) + 1
+    if as_json:
+        return 1 if not_saved else 0
     tally = f"{'would fetch' if dry_run else 'saved'} {saved} of {seen}"
     flagged = [f"{short} with short text"] if short else []
     flagged += [f"{misread} perhaps misread"] if misread else []
@@ -517,14 +572,21 @@ def main(argv=None, clock=None, sleep=None):
 def _run(args, listing, timeout, clock, sleep):
     if listing is not None:
         return save_many(
-            listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run, sleep
+            listing, args.into, args.text_into, timeout, clock, sys.stdout, args.dry_run, sleep,
+            as_json=args.json,
         )
     if args.dry_run:
-        print(f"would fetch: {showable(args.url)}")
-        print(would_write(args.name, args.into, args.text_into))
+        plan = would_write(args.name, args.into, args.text_into)
+        if args.json:
+            _unfetched_json(args.url, "would fetch", plan)
+        else:
+            print(f"would fetch: {showable(args.url)}")
+            print(plan)
         return 0
     outcome = save_one(args.url, args.name, args.into, args.text_into, timeout, clock)
-    if outcome.saved:
+    if args.json:
+        _report_json(outcome)
+    elif outcome.saved:
         print(outcome.line)
         if outcome.warning:
             print(f"save-page: {outcome.warning}", file=sys.stderr)

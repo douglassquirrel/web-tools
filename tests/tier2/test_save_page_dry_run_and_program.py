@@ -127,7 +127,6 @@ def test_dry_run_with_a_list_goes_through_every_line_and_fetches_nothing(
     assert site.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_names_the_forms_and_every_exit_code(save):
     code, out, _ = save("--help")
     assert code == 0
