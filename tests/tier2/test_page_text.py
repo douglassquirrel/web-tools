@@ -211,7 +211,8 @@ def test_json_passes_over_a_base_inside_a_drawing_formula_or_template(run, tmp_p
     )
     code, out, err = run(path, "--json", "--url", "https://site.test/news/story")
     assert (code, err) == (0, "")
-    assert json.loads(out)["blocks"][0]["links"] == [
+    # The last block: a formula leaves a block of its own before it.
+    assert json.loads(out)["blocks"][-1]["links"] == [
         {"text": "Pier", "href": "pier", "absolute_url": "https://site.test/own/pier"}
     ]
 
