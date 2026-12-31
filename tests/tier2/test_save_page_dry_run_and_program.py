@@ -127,10 +127,14 @@ def test_dry_run_with_a_list_goes_through_every_line_and_fetches_nothing(
     assert site.requests == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_names_the_forms_and_every_exit_code(save):
     code, out, _ = save("--help")
     assert code == 0
     assert "--from FILE" in out and "--dry-run" in out
+    single, listing = out.splitlines()[:2]
+    assert "save-page URL" in single and "[--json]" in single
+    assert "save-page --from FILE" in listing and "[--json]" in listing
     assert "waits 1 second" in out
     for exit_code in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
         assert f"  {exit_code} " in out
