@@ -260,7 +260,7 @@ The harbour reopened on Monday, the council said.
 - Parking is free until March
 
 $ page-text story.html --json
-{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "left_out": {"outside": 0, "menus": 1, "asides": 0, "header_and_footer": 3, "controls": 0, "hidden": 0}, "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "styles": []}]}
+{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "left_out": {"outside": 0, "menus": 1, "asides": 0, "header_and_footer": 3, "controls": 0, "hidden": 0}, "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "in_form": false, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "in_form": false, "styles": []}]}
 ```
 
 ### save-page
@@ -313,6 +313,14 @@ Keeps a web page as a source, with its text beside it, by doing what `fetch-page
   not a pair, says what became of each, and ends with a tally. It waits 1 second before a page
   from the same site as the page just fetched, to be polite.
 - **`--dry-run`** says what it would fetch and write, and what it would refuse, and fetches nothing.
+
+With `sources/text/` already made, preview the file names without fetching the page:
+
+```console
+$ ./save-page https://news.example.org/story --name harbour --into sources --text-into sources/text --dry-run
+would fetch: https://news.example.org/story
+would write: sources/harbour.html and sources/text/harbour.html.txt (or sources/harbour.pdf, if it is a PDF)
+```
 
 Against the same invented page, in a folder with `sources/text/` made:
 

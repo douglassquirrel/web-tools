@@ -50,14 +50,10 @@ def console_examples():
     [
         "./fetch-page https://news.example.org/story --save story.html --dry-run",
         "page-text story.html",
-        pytest.param(
-            "page-text story.html --json",
-            marks=pytest.mark.xfail(strict=True, reason="waiting for the code"),
-        ),
-        pytest.param(
+        "page-text story.html --json",
+        (
             "./save-page https://news.example.org/story --name harbour --into sources "
-            "--text-into sources/text --dry-run",
-            marks=pytest.mark.xfail(strict=True, reason="waiting for the code"),
+            "--text-into sources/text --dry-run"
         ),
     ],
 )
