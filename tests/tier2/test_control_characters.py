@@ -71,6 +71,7 @@ def test_save_page_says_why_not_without_them(save, site, folders):
     assert (code, controls(err)) == (6, [])
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_page_text_gives_none_in_text_links_author_or_address(tmp_path, capsys):
     body = (
         f'<html><head><title>T{ESC}</title><meta name="author" content="A{ESC}">'
@@ -82,7 +83,9 @@ def test_page_text_gives_none_in_text_links_author_or_address(tmp_path, capsys):
     code, out = read(tmp_path, capsys, body, "--json")
     block = json.loads(out)["blocks"][0]
     assert block["text"] == "one\ufffd[2J bo\ufffdld li\ufffdnk"
-    assert block["links"] == [{"text": "li\ufffdnk", "href": "/x\ufffd[2J"}]
+    assert block["links"] == [
+        {"text": "li\ufffdnk", "href": "/x\ufffd[2J", "absolute_url": "https://a.example/x\ufffd[2J"}
+    ]
     assert block["styles"] == [{"style": "bold", "text": "bo\ufffdld", "start": 8}]
 
 
