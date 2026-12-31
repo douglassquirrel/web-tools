@@ -174,12 +174,12 @@ def kind_of(content_type, first_bytes):
     return "other"
 
 
-def what_it_seems(body, content_type=""):
+def what_it_seems(body, content_type="", *, charset=None):
     """None for HTML; otherwise what the body seems to be, in words."""
     for signature, words in SIGNATURES:
         if body.startswith(signature):
             return words
-    text = decode(body, content_type).lstrip()
+    text = decode(body, content_type, charset=charset).lstrip()
     if not text:
         return "empty"
     nulls = text[:1024].count("\0")
@@ -190,7 +190,11 @@ def what_it_seems(body, content_type=""):
     return None
 
 
-def _codec(label):
+def page_codec(label):
+    """The codec for an HTML character set, or None for an unknown or unsuitable name."""
+    # Python's lookup ignores stray punctuation, even at the end of a name.
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]+", label):
+        return None
     try:
         name = codecs.lookup(label).name
         b" ".decode(name, errors="replace")  # refuses a codec that is not one for text
@@ -199,12 +203,17 @@ def _codec(label):
     return None if name in NOT_FOR_PAGES else BROWSER_NAMES.get(name, name)
 
 
-def decode(body, content_type=""):
-    """The page's text: by its byte-order mark, its content type, its meta tag, or UTF-8.
+def decode(body, content_type="", *, charset=None):
+    """Decode with a codec from page_codec if given, else use the byte-order mark,
+    content type, meta tag or UTF-8, in that order.
 
     What cannot be read becomes U+FFFD, so text always comes out, and it can be written again.
     """
-    return HALF_A_PAIR.sub("\ufffd", _decoded(body, content_type))
+    if charset is None:
+        text = _decoded(body, content_type)
+    else:
+        text = body.decode(charset, errors="replace").removeprefix("\ufeff")
+    return HALF_A_PAIR.sub("\ufffd", text)
 
 
 def _decoded(body, content_type):
@@ -215,11 +224,11 @@ def _decoded(body, content_type):
     label = None
     found = TYPE_CHARSET.search(content_type or "")
     if found:
-        label = _codec(found.group(1))
+        label = page_codec(found.group(1))
     if label is None:
         found = META_CHARSET.search(body[:4096])
         if found:
-            label = _codec(found.group(1).decode("ascii"))
+            label = page_codec(found.group(1).decode("ascii"))
             if label and label.startswith(("utf-16", "utf-32")):
                 label = "utf-8"  # as browsers do: in those the tag could not have been found
     return body.decode(label or "utf-8", errors="replace")
@@ -605,9 +614,9 @@ def _never_closed_as_text(text, opening, closing):
     return text[:end] + text[end:].replace(opening, opening.replace("<", "&lt;"))
 
 
-def read_page(body, content_type=""):
+def read_page(body, content_type="", *, charset=None):
     """Read an HTML body (bytes) into a Page."""
-    text = HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type))
+    text = HUGE_CHARACTER_NUMBER.sub("&#xFFFD;", decode(body, content_type, charset=charset))
     text = _never_closed_as_text(text, "<![CDATA[", "]]>")
     text = _never_closed_as_text(text, "<!--", "-->")
     text = _never_closed_as_text(text, "<", ">")

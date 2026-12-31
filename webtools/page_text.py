@@ -7,6 +7,7 @@ import sys
 from webtools.htmlpage import (
     choose,
     is_text,
+    page_codec,
     read_page,
     said_of,
     what_it_seems,
@@ -56,6 +57,13 @@ class _Parser(argparse.ArgumentParser):
         raise Refusal(f"{message}\n{self.format_usage().rstrip()}", EXIT_USAGE)
 
 
+def _charset(name):
+    codec = page_codec(name)
+    if codec is None:
+        raise Refusal(f"--charset: unknown character set for HTML: {name!r}.", EXIT_USAGE)
+    return codec
+
+
 def _parser():
     parser = _Parser(
         prog="page-text",
@@ -71,6 +79,13 @@ def _parser():
     )
     parser.add_argument(
         "--url", metavar="URL", help="the page's address (else its canonical link or og:url)"
+    )
+    parser.add_argument(
+        "--charset",
+        metavar="NAME",
+        type=_charset,
+        help="read the file as NAME (e.g. UTF-16LE), overriding any byte-order mark or meta tag. "
+        "A wrong choice can garble text. Unreadable bytes become �.",
     )
     return parser
 
@@ -117,12 +132,12 @@ def main(argv=None):
         if args.url and not is_text(args.url):
             raise Refusal(f"{args.url!r} cannot be read as text: give the address", EXIT_USAGE)
         body = _read(args.file)
-        seems = what_it_seems(body)
+        seems = what_it_seems(body, charset=args.charset)
         if seems:
             raise Refusal(
                 f"{args.file} seems to be {seems}; page-text reads HTML only.", EXIT_NOT_HTML
             )
-        page = read_page(body)
+        page = read_page(body, charset=args.charset)
     except Refusal as problem:
         print(f"page-text: {problem}", file=sys.stderr)
         return problem.code

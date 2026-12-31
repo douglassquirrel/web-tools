@@ -187,7 +187,7 @@ report and the exit code alone.
 ### page-text
 
 ```
-page-text FILE [--json] [--whole] [--url URL]
+page-text FILE [--json] [--whole] [--url URL] [--charset NAME]
 ```
 
 Reads one HTML file on disk and prints its readable text. It makes no request and writes nothing;
@@ -198,6 +198,7 @@ redirect the output where you want it.
 | `--json` | One JSON object: the header fields and `blocks`. |
 | `--whole` | The whole page, even when it marks an article. |
 | `--url URL` | The page's address for the header (else its `<link rel="canonical">`, else `og:url`). |
+| `--charset NAME` | Read the file in this character set, overriding any byte-order mark or `<meta>` tag. |
 
 - **The page's own article** is found by its headline, the first `h1` that is reading matter. The
   innermost `<article>`, `<main>` or `role="main"` element holding it is taken. With no headline:
@@ -228,8 +229,11 @@ redirect the output where you want it.
 - **A link in a link,** which no page should have, is given as two.
 - **Kept,** in the page's order: headings with their level, paragraphs, list items and block
   quotes. Text loose in a `div` becomes a paragraph of its own.
-- **The character set** comes from a byte-order mark, else the page's `<meta>` tag, else UTF-8.
-  Bytes that cannot be read become `�`, so text always comes out.
+- **The character set** normally comes from a byte-order mark, else the page's `<meta>` tag, else UTF-8.
+  If only the site gave the character set, supply it yourself. For example, use
+  `page-text story.html --charset UTF-16LE` for little-endian UTF-16 without a byte-order mark,
+  or `UTF-16BE` for big-endian. As with a page's own label, Latin-1 and ASCII mean Windows-1252.
+  Bytes that cannot be read become `�`. A wrong character set can give garbled text.
 
 The plain output is a header (`url`, `title`, `author`, `scope`, `left_out`), a blank line, then each block as
 a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
@@ -394,7 +398,7 @@ so that nothing is lost. A fault in reading or writing that no other code covers
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | The text was given | |
-| 2 | Usage error | Correct the command. |
+| 2 | Usage error, including an unknown character set or one unsuitable for HTML | Correct the command. |
 | 3 | The file is not there, is a folder, or cannot be read | Check the name and its permissions. |
 | 4 | The file is not HTML: it says what it seems to be (a PDF, an image, a zip file, packed with gzip, binary data, plain text, empty) | Give it an HTML file. |
 | 130 | Stopped with Ctrl-C | |
@@ -468,8 +472,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - Where the web itself is reached through private addresses (some VPNs and proxies), its pages are not
   fetched, since they cannot be told from local ones. Nor is a server on your own network by https, if its
   certificate is only for a full name.
-- A UTF-16 page that only its site says is UTF-16 is saved, with its text, but `page-text` takes the saved
-  file for binary data.
+- A UTF-16 page that only its site says is UTF-16 still looks like binary data to `page-text`
+  unless you give its character set with `--charset`.
 - A large page made to be slow can still take minutes to read: thousands of quotes never closed, say.
 
 ## Notes for users
@@ -568,6 +572,8 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - 26 December 2026: `save-page` says "sent on" also for a redirect that changes where a path or a query is
   split, and refuses, before it asks the site, a name that this disk takes for one already there (`story`
   beside `Story.html`). "What changes" now says how to free a name left empty on a disk without hard links.
+- 31 December 2026: `page-text` takes `--charset NAME`, to read a file in the character set you give (a
+  UTF-16 page that only its site named, say). Nothing changes without it.
 
 ## Contributing
 
