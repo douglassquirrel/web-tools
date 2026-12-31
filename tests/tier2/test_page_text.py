@@ -108,7 +108,6 @@ def test_og_url_is_the_address_when_there_is_no_canonical_link(run, tmp_path):
     assert out.startswith("url: https://og.example.test/p\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
     code, out, _ = run(story, "--json")
     result = json.loads(out)
@@ -155,7 +154,6 @@ def test_json_gives_the_header_and_typed_blocks_with_links(run, story):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "flags, canonical, expected",
     [
@@ -178,7 +176,6 @@ def test_json_resolves_links_from_the_header_url(run, tmp_path, flags, canonical
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(
     "base, expected",
     [
@@ -204,7 +201,6 @@ def test_json_resolves_links_from_the_first_base_with_an_href(run, tmp_path, bas
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_keeps_each_href_beside_its_absolute_url(run, tmp_path):
     path = tmp_path / "links.html"
     addresses = [
@@ -231,7 +227,6 @@ def test_json_keeps_each_href_beside_its_absolute_url(run, tmp_path):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("url", [None, "/relative", "https://[::1", "https://site.test:bad"])
 def test_json_without_a_usable_page_address_leaves_absolute_urls_null(run, tmp_path, url):
     path = tmp_path / "links.html"
@@ -408,7 +403,6 @@ def test_no_file_is_a_usage_error(run):
     assert "usage: page-text" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_explains_the_output_and_exit_codes(run):
     code, out, _ = run("--help")
     assert code == 0

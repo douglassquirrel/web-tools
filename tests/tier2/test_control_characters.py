@@ -71,7 +71,6 @@ def test_save_page_says_why_not_without_them(save, site, folders):
     assert (code, controls(err)) == (6, [])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_page_text_gives_none_in_text_links_author_or_address(tmp_path, capsys):
     body = (
         f'<html><head><title>T{ESC}</title><meta name="author" content="A{ESC}">'

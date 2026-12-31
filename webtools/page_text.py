@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+from urllib.parse import urljoin, urlsplit
 
 from webtools.htmlpage import (
     choose,
@@ -32,9 +33,12 @@ output:
   A raised figure is given as 10^6 or 2^(n+1), a lowered one as CO_2, a footnote's link as [4], and a formula as
   [formula].
   --json gives one object: url, title, author, scope, left_out (numbers), and blocks, each with kind
-  (heading, paragraph, list item, quote), level (headings only), text, links (text and href),
+  (heading, paragraph, list item, quote), level (headings only), text, links (text, href, absolute_url),
   in_article, in_form, and styles (bold runs: each {"style": "bold", "text", "start"}, start being where
-  the run begins in text).
+  the run begins in text). Each href stays as written. For absolute_url, page-text resolves the
+  first <base href> against the header url, then each link against that base. A missing or empty
+  base uses the header url. absolute_url is null if the page address or base is unusable, the
+  link's href is empty or the link cannot be resolved.
 
 It reads the file and nothing else: no request is made, and nothing is written.
 
@@ -112,13 +116,42 @@ def _shown(block):
     return block.text
 
 
-def _as_json(block):
+def _has_host(parts):
+    # urlsplit alone accepts a bad port or an empty label in the host name.
+    if not parts.hostname or any(ch.isspace() for ch in parts.hostname):
+        return False
+    _ = parts.port
+    parts.hostname.encode("idna")
+    return True
+
+
+def _absolute_url(page_url, href):
+    href = href.strip()
+    if not page_url or not href:
+        return None
+    try:
+        page = urlsplit(page_url)
+        if not page.scheme or not _has_host(page):
+            return None
+        link = urlsplit(href)
+        if (href.startswith("//") or link.scheme in ("http", "https")) and not _has_host(link):
+            return None
+        address = urljoin(page_url, href)
+        return address if urlsplit(address).scheme else None
+    except ValueError:
+        return None
+
+
+def _as_json(block, base_url):
     data = {"kind": block.kind}
     if block.kind == "heading":
         data["level"] = block.level
     data.update(
         text=block.text,
-        links=block.links,
+        links=[
+            {**link, "absolute_url": _absolute_url(base_url, link["href"])}
+            for link in block.links
+        ],
         in_article=block.in_article,
         in_form=block.in_form,
         styles=block.styles,
@@ -156,7 +189,10 @@ def main(argv=None):
     }
     if args.json:
         header["left_out"] = left_out
-        header["blocks"] = [_as_json(block) for block in blocks]
+        base_url = header["url"]
+        if page.base_href:
+            base_url = _absolute_url(base_url, page.base_href)
+        header["blocks"] = [_as_json(block, base_url) for block in blocks]
         print_json(header)
         return 0
     header["left_out"] = said_of(left_out, scope)

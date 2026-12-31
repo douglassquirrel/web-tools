@@ -197,7 +197,7 @@ redirect the output where you want it.
 |---|---|
 | `--json` | One JSON object: the header fields and `blocks`. |
 | `--whole` | The whole page, even when it marks an article. |
-| `--url URL` | The page's address for the header (else its `<link rel="canonical">`, else `og:url`). |
+| `--url URL` | The page's address for the header and for resolving links in JSON (else its `<link rel="canonical">`, else `og:url`). |
 | `--charset NAME` | Read the file in this character set, overriding any byte-order mark or `<meta>` tag. |
 
 - **The page's own article** is found by its headline, the first `h1` that is reading matter. The
@@ -238,12 +238,22 @@ redirect the output where you want it.
 The plain output is a header (`url`, `title`, `author`, `scope`, `left_out`), a blank line, then each block as
 a paragraph: a heading as `#` marks to its level, a list item as `- `, a quote as `> `, a link as
 its text. In `--json`, each block has `kind` (`heading`, `paragraph`, `list item`, `quote`),
-`level` (headings only), `text`, `links` (each `text` and `href`), `in_article`, `in_form` and `styles`; a
-missing `url`, `title` or `author` is `null`. `styles` lists the block's bold runs (text in
+`level` (headings only), `text`, `links` (each `text`, `href` and `absolute_url`), `in_article`, `in_form` and `styles`.
+A missing `url`, `title` or `author` is `null`. `styles` lists the block's bold runs (text in
 `<strong>` or `<b>`), each `{"style": "bold", "text": ..., "start": N}`, where `start` is where the
 run begins in `text`. So `<p><strong>Robin</strong>: Welcome back.</p>` gives
 `[{"style": "bold", "text": "Robin", "start": 0}]`. Two bold runs with only a plain space between
 them are listed as two. Only bold for now.
+
+Each link keeps its `href` as written. With a page address of `https://gazette.example.org/news/story`,
+an `href` of `../map#pier` gives an `absolute_url` of `https://gazette.example.org/map#pier`.
+If the page has a `<base href>`, `page-text` resolves the first such `href` against the header's
+`url`, then each link against the result. The header's `url` stays the same. A missing or empty
+base uses the page address. If the page address or the resolved base lacks a scheme or host,
+or cannot be determined, every `absolute_url` is `null`, even for a link already written in full.
+An empty link `href` or a link that cannot be resolved also gives `null`. Links are never followed.
+An address can use another scheme such as `mailto:` and is no guarantee that the link works or
+is safe to open.
 
 ```console
 $ page-text story.html
@@ -264,7 +274,7 @@ The harbour reopened on Monday, the council said.
 - Parking is free until March
 
 $ page-text story.html --json
-{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "left_out": {"outside": 0, "menus": 1, "asides": 0, "header_and_footer": 3, "controls": 0, "hidden": 0}, "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice"}], "in_article": true, "in_form": false, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "in_form": false, "styles": []}]}
+{"url": "https://gazette.example.org/harbour", "title": "Harbour reopens | Example Gazette", "author": "Sam Reporter", "scope": "article", "left_out": {"outside": 0, "menus": 1, "asides": 0, "header_and_footer": 3, "controls": 0, "hidden": 0}, "blocks": [{"kind": "heading", "level": 1, "text": "Harbour reopens", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "paragraph", "text": "The harbour reopened on Monday, the council said.", "links": [{"text": "the council said", "href": "https://council.example.org/notice", "absolute_url": "https://council.example.org/notice"}], "in_article": true, "in_form": false, "styles": []}, {"kind": "heading", "level": 2, "text": "What changes", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Ferries run hourly", "links": [], "in_article": true, "in_form": false, "styles": []}, {"kind": "list item", "text": "Parking is free until March", "links": [], "in_article": true, "in_form": false, "styles": []}]}
 ```
 
 ### save-page
@@ -487,7 +497,6 @@ Given that time back with `--if-modified-since`, or the `etag` that came with th
 - The refusal tests catch common bot checks and sign-in pages, not all. A refusal they miss is
   reported `ok`; read the title.
 - It does not log in, keep cookies, retry, or use an archive service, on purpose.
-- Links in `page-text` are given as written in the page, not made absolute.
 - A page on the web can still redirect to your router's public address.
 - Where the web itself is reached through private addresses (some VPNs and proxies), its pages are not
   fetched, since they cannot be told from local ones. Nor is a server on your own network by https, if its

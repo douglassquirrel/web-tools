@@ -300,6 +300,7 @@ class Page:
         self.author = ""
         self.canonical = ""
         self.og_url = ""
+        self.base_href = None  # An empty href still counts as the first one.
         self.blocks = []
         self.has_article = False
         self.left_out = dict.fromkeys(PLACES, 0)  # words not given, by where they stood
@@ -580,6 +581,8 @@ class _Reader(HTMLParser):
                 self.page.author = content
         elif tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
             self.page.canonical = self.page.canonical or attrs.get("href", "").strip()
+        elif tag == "base" and "href" in attrs and self.page.base_href is None:
+            self.page.base_href = attrs["href"].strip()
 
     def parse_marked_section(self, i, report=1):
         """<![CDATA[ as Python reads it; any other <![ is passed over to its '>', as browsers do.
